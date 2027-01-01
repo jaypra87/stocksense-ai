@@ -7,11 +7,10 @@ import {
   CandlestickChart,
   FlaskConical,
   Gauge,
+  GitCompare,
   KeyRound,
-  LineChart,
   Lock,
   Newspaper,
-  Search,
   ShieldAlert,
   ShieldCheck,
   Terminal,
@@ -19,10 +18,14 @@ import {
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { CountUp } from "@/components/shared/CountUp";
 import { ForecastPreview } from "@/components/marketing/ForecastPreview";
 import { IntroSplash } from "@/components/marketing/IntroSplash";
-import { Reveal } from "@/components/shared/Reveal";
 import { ScrollBackground } from "@/components/marketing/ScrollBackground";
+import { ScrollStory } from "@/components/marketing/ScrollStory";
+import { SectionIntro } from "@/components/marketing/SectionIntro";
+import { Reveal } from "@/components/shared/Reveal";
+import { Words } from "@/components/shared/Words";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -32,36 +35,12 @@ export const metadata: Metadata = {
 };
 
 const PROOF_POINTS = [
-  { value: "3", label: "Forecast horizons", detail: "1, 7 and 30 days ahead" },
-  { value: "17", label: "Model inputs", detail: "Every one listed on this page" },
-  { value: "200", label: "Trees per forest", detail: "Their vote share is the confidence" },
-  { value: "6", label: "Risk factors", detail: "Each with its weight shown" },
-  { value: "2", label: "Baselines to beat", detail: "In every backtest you run" },
-  { value: "0", label: "Forecasts without a confidence score", detail: "It is part of the answer" },
-];
-
-const STEPS = [
-  {
-    Icon: Search,
-    step: "1",
-    title: "Search any ticker",
-    description:
-      "Autocomplete handles exchange suffixes such as BRK-B and VFV.TO. Quotes are live and history goes back up to five years.",
-  },
-  {
-    Icon: LineChart,
-    step: "2",
-    title: "Read the full picture",
-    description:
-      "Price history, technical indicators, the forecast with its confidence and reasoning, risk factors and news sentiment, all on one page.",
-  },
-  {
-    Icon: FlaskConical,
-    step: "3",
-    title: "Check it before you trust it",
-    description:
-      "Run a walk-forward backtest on that ticker and see how often the model was right compared with naive baselines. The losing runs are shown too.",
-  },
+  { value: 3, label: "Forecast horizons", detail: "1, 7 and 30 days ahead" },
+  { value: 17, label: "Model inputs", detail: "Every one listed on this page" },
+  { value: 200, label: "Trees per forest", detail: "Their vote share is the confidence" },
+  { value: 6, label: "Risk factors", detail: "Each with its weight shown" },
+  { value: 2, label: "Baselines to beat", detail: "In every backtest you run" },
+  { value: 0, label: "Forecasts without a confidence score", detail: "It is part of the answer" },
 ];
 
 const FEATURES = [
@@ -109,6 +88,12 @@ const FEATURES = [
     title: "Stock-man, an analyst with receipts",
     description:
       "Ask about any stock or your portfolio. Every number comes from a tool call you can open, and he drafts trades he cannot place.",
+  },
+  {
+    Icon: GitCompare,
+    title: "Side-by-side comparison",
+    description:
+      "Line up to six tickers against each other on price, risk and sentiment, with returns rebased to the same start.",
   },
 ];
 
@@ -213,7 +198,7 @@ const VALIDATION_POINTS = [
 const FAQ = [
   {
     q: "Is this financial advice?",
-    a: "No. StockSense is an educational analytics project. Forecasts are probabilistic and often wrong, and every API response carries a disclaimer saying so.",
+    a: "No. StockSense is an educational analytics project. Forecasts are probabilistic, and every API response carries a disclaimer saying so.",
   },
   {
     q: "Which algorithm powers the forecasts?",
@@ -254,18 +239,24 @@ export default function LandingPage() {
       {/* Hero */}
       <section id="hero" className="scroll-mt-14 border-b border-border">
         <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-16 sm:px-6 md:py-24 lg:grid-cols-[46fr_54fr]">
-          <div className="animate-fade-up min-w-0 space-y-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+          <Reveal group className="min-w-0 space-y-6">
+            <p className="reveal-item text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               Market analytics with the uncertainty included
             </p>
             <h1 className="text-4xl font-bold tracking-tight sm:text-5xl lg:text-[3.25rem] lg:leading-[1.08]">
-              Stock forecasts that show their work.
+              <Words text="Stock forecasts that show their work." start={1} />
             </h1>
-            <p className="max-w-xl text-lg text-muted-foreground">
+            <p
+              className="reveal-item max-w-xl text-lg text-muted-foreground"
+              style={{ "--i": 6 } as React.CSSProperties}
+            >
               Every forecast comes with a confidence score, an expected range, the factors behind it
               and a backtest you can run yourself.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
+            <div
+              className="reveal-item flex flex-wrap items-center gap-3"
+              style={{ "--i": 8 } as React.CSSProperties}
+            >
               <Link
                 href="/dashboard"
                 className="group inline-flex h-11 items-center gap-2 rounded-md bg-accent px-6 font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
@@ -283,15 +274,19 @@ export default function LandingPage() {
                 See how the model works
               </Link>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Educational project, not financial advice. Forecasts are probabilistic and often
-              wrong, and the app tells you when.
+            <p
+              className="reveal-item text-xs text-muted-foreground"
+              style={{ "--i": 10 } as React.CSSProperties}
+            >
+              Educational project, not financial advice. Forecasts are probabilistic.
             </p>
-          </div>
+          </Reveal>
           {/* min-w-0 keeps the card from widening the page on narrow screens. */}
-          <div className="animate-fade-up min-w-0 [animation-delay:150ms]">
-            <ForecastPreview />
-          </div>
+          <Reveal delay={150} className="min-w-0">
+            <div className="hero-tilt">
+              <ForecastPreview />
+            </div>
+          </Reveal>
         </div>
       </section>
 
@@ -300,14 +295,12 @@ export default function LandingPage() {
           of line with their neighbours. */}
       <section aria-labelledby="glance-heading" className="border-b border-border bg-card/40">
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-16">
-          <Reveal className="mb-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              At a glance
-            </p>
-            <h2 id="glance-heading" className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-              The numbers behind every forecast.
-            </h2>
-          </Reveal>
+          <SectionIntro
+            className="mb-8"
+            id="glance-heading"
+            eyebrow="At a glance"
+            title="The numbers behind every forecast."
+          />
           <dl className="grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-card md:grid-cols-3">
             {PROOF_POINTS.map(({ value, label, detail }, i) => (
               <Reveal
@@ -317,7 +310,7 @@ export default function LandingPage() {
               >
                 <dt className="order-2 mt-2 text-sm font-semibold">{label}</dt>
                 <dd className="order-1 flex h-12 items-center text-4xl font-bold tabular-nums tracking-tight">
-                  {value}
+                  <CountUp value={value} />
                 </dd>
                 <dd className="order-3 mt-0.5 text-sm text-muted-foreground">{detail}</dd>
               </Reveal>
@@ -326,62 +319,27 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* How it works */}
-      <section
-        aria-labelledby="steps-heading"
-        className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20"
-      >
-        <Reveal className="mb-12 max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            How it works
-          </p>
-          <h2 id="steps-heading" className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-            From a ticker symbol to a forecast you can check.
-          </h2>
-        </Reveal>
-        <ol className="grid gap-6 md:grid-cols-3">
-          {STEPS.map(({ Icon, step, title, description }, i) => (
-            <Reveal
-              as="li"
-              key={step}
-              delay={i * 90}
-              className="hover-lift group rounded-lg border border-border bg-card p-6 hover:border-accent/40"
-            >
-              <div className="flex items-center justify-between">
-                <span className="flex h-10 w-10 items-center justify-center rounded-md bg-accent/10 transition-transform group-hover:-translate-y-0.5">
-                  <Icon className="h-5 w-5 text-accent" aria-hidden />
-                </span>
-                <span className="font-mono text-sm font-semibold text-muted-foreground">
-                  {step} / 3
-                </span>
-              </div>
-              <h3 className="mt-4 font-semibold">{title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{description}</p>
-            </Reveal>
-          ))}
-        </ol>
-      </section>
+      {/* How it works, pinned and played by scrolling */}
+      <ScrollStory />
 
       {/* Features */}
-      <section aria-labelledby="features-heading" className="border-y border-border bg-card/40">
+      <section
+        aria-labelledby="features-heading"
+        className="curtain border-y border-border bg-card/40"
+      >
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20">
-          <Reveal className="mb-12 max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              What&apos;s inside
-            </p>
-            <h2
-              id="features-heading"
-              className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl"
-            >
-              The data, the reasoning and the uncertainty behind every number.
-            </h2>
-          </Reveal>
+          <SectionIntro
+            className="mb-12"
+            id="features-heading"
+            eyebrow="What's inside"
+            title="The data, the reasoning and the uncertainty behind every number."
+          />
           <div className="grid overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(({ Icon, title, description }, i) => (
               <Reveal
                 key={title}
                 delay={(i % 3) * 80}
-                className="group -ml-px -mt-px border-l border-t border-border p-6 transition-colors hover:bg-card-hover"
+                className="group -ml-px -mt-px border-l border-t border-border p-6 transition-colors hover:bg-card-hover sm:max-lg:last:col-span-2"
               >
                 <Icon
                   className="h-5 w-5 text-accent transition-transform group-hover:-translate-y-0.5"
@@ -403,18 +361,15 @@ export default function LandingPage() {
         id="model"
         className="mx-auto max-w-6xl scroll-mt-20 px-4 py-16 sm:px-6 md:py-20"
       >
-        <Reveal className="mb-12 max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Under the hood
-          </p>
-          <h2 id="model-heading" className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-            The model, the maths and where it fails.
-          </h2>
-          <p className="mt-3 text-muted-foreground">
-            Nothing here is hidden. These are the algorithm, the formulas and the validation steps
-            used in the codebase.
-          </p>
-        </Reveal>
+        <SectionIntro
+          className="mb-12"
+          id="model-heading"
+          eyebrow="Under the hood"
+          title="The model, the maths and how it is tested."
+        >
+          Nothing here is hidden. These are the algorithm, the formulas and the validation steps
+          used in the codebase.
+        </SectionIntro>
 
         {/* Algorithm */}
         <div className="grid gap-6 lg:grid-cols-2">
@@ -472,7 +427,7 @@ export default function LandingPage() {
               a factor is unavailable.
             </p>
             <ul className="mt-5 space-y-3.5">
-              {RISK_WEIGHTS.map(({ label, weight }) => (
+              {RISK_WEIGHTS.map(({ label, weight }, i) => (
                 <li key={label} className="text-sm">
                   <div className="flex items-baseline justify-between gap-4">
                     <span>{label}</span>
@@ -485,8 +440,8 @@ export default function LandingPage() {
                     role="presentation"
                   >
                     <div
-                      className="h-full rounded-full bg-accent"
-                      style={{ width: `${weight * 4}%` }}
+                      className="grow-bar h-full rounded-full bg-accent"
+                      style={{ width: `${weight * 4}%`, "--i": i } as React.CSSProperties}
                     />
                   </div>
                 </li>
@@ -546,23 +501,17 @@ export default function LandingPage() {
       <section
         aria-labelledby="security-heading"
         id="security"
-        className="scroll-mt-20 border-y border-border bg-card/40"
+        className="curtain scroll-mt-20 border-y border-border bg-card/40"
       >
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20">
-          <Reveal className="mb-12 max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Security
-            </p>
-            <h2
-              id="security-heading"
-              className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl"
-            >
-              Plain, verifiable security.
-            </h2>
-            <p className="mt-3 text-muted-foreground">
-              These are the controls in the codebase, which you can read for yourself.
-            </p>
-          </Reveal>
+          <SectionIntro
+            className="mb-12"
+            id="security-heading"
+            eyebrow="Security"
+            title="Plain, verifiable security."
+          >
+            These are the controls in the codebase, which you can read for yourself.
+          </SectionIntro>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[
               {
@@ -633,17 +582,15 @@ export default function LandingPage() {
         aria-labelledby="faq-heading"
         className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-20"
       >
-        <Reveal className="mb-10 max-w-2xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-            Questions
-          </p>
-          <h2 id="faq-heading" className="mt-3 text-2xl font-bold tracking-tight sm:text-3xl">
-            Common questions.
-          </h2>
-        </Reveal>
+        <SectionIntro
+          className="mb-10"
+          id="faq-heading"
+          eyebrow="Questions"
+          title="Common questions."
+        />
         <Reveal className="max-w-3xl">
           {FAQ.map(({ q, a }) => (
-            <details key={q} className="group border-b border-border">
+            <details key={q} className="faq-item group border-b border-border">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 font-semibold transition-colors hover:text-accent [&::-webkit-details-marker]:hidden">
                 {q}
                 <ArrowRight

@@ -5,6 +5,17 @@
 export const RANGES = ["1d", "5d", "1m", "6m", "ytd", "1y", "5y"] as const;
 export type Range = (typeof RANGES)[number];
 
+/** How each range reads in a sentence. */
+export const RANGE_LABELS: Record<Range, string> = {
+  "1d": "today",
+  "5d": "past 5 days",
+  "1m": "past month",
+  "6m": "past 6 months",
+  ytd: "this year",
+  "1y": "past year",
+  "5y": "past 5 years",
+};
+
 export interface SearchResult {
   symbol: string;
   name: string | null;

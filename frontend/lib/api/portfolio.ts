@@ -1,8 +1,12 @@
 import { apiFetch } from "@/lib/api/client";
-import type { Portfolio, Trade, TradeOrder } from "@/types/portfolio";
+import type { Portfolio, PortfolioHistory, Trade, TradeOrder } from "@/types/portfolio";
 
 export function getPortfolio(): Promise<Portfolio> {
   return apiFetch<Portfolio>("/portfolio");
+}
+
+export function getPortfolioHistory(): Promise<PortfolioHistory> {
+  return apiFetch<PortfolioHistory>("/portfolio/history");
 }
 
 export function placeTrade(order: TradeOrder): Promise<Trade> {

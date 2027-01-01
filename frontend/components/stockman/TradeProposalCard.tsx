@@ -6,7 +6,7 @@ import { useState } from "react";
 import { TradeTicket } from "@/components/portfolio/TradeTicket";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { fmtCurrency, fmtNumber } from "@/lib/format";
+import { fmtCurrency, fmtShares } from "@/lib/format";
 import type { TradeSide } from "@/types/portfolio";
 
 export interface TradeProposal {
@@ -37,12 +37,13 @@ export function TradeProposalCard({ proposal }: { proposal: TradeProposal }) {
   const buy = proposal.side === "buy";
 
   return (
-    <div className="rounded-xl border border-accent/40 bg-accent/5 p-3.5 text-sm">
+    <div className="swap-in rounded-xl border border-accent/40 bg-accent/5 p-3.5 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={buy ? "accent" : "neutral"}>{buy ? "Buy idea" : "Sell idea"}</Badge>
         <span className="font-semibold">{proposal.ticker}</span>
         <span className="tabular-nums text-muted-foreground">
-          {fmtNumber(proposal.quantity, 4)} shares · about {fmtCurrency(proposal.estimated_total)}
+          {fmtShares(proposal.quantity)} {proposal.quantity === 1 ? "share" : "shares"} · about{" "}
+          {fmtCurrency(proposal.estimated_total)}
         </span>
       </div>
       <p className="mt-2 text-muted-foreground">{proposal.rationale}</p>

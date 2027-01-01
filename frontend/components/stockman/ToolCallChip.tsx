@@ -2,6 +2,7 @@
 
 import { AlertCircle, Check, ChevronDown } from "lucide-react";
 
+import { IconSwap } from "@/components/ui/IconSwap";
 import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 import type { ToolCall } from "@/types/stockman";
@@ -30,13 +31,17 @@ function describe(call: ToolCall): string {
 export function ToolCallChip({ call }: { call: ToolCall }) {
   const summary = (
     <>
-      {call.status === "running" ? (
-        <Spinner className="h-3 w-3" />
-      ) : call.status === "error" ? (
-        <AlertCircle className="h-3 w-3 text-bearish" aria-hidden />
-      ) : (
-        <Check className="h-3 w-3 text-bullish" aria-hidden />
-      )}
+      <IconSwap
+        active={call.status !== "running"}
+        off={<Spinner className="h-3 w-3" />}
+        on={
+          call.status === "error" ? (
+            <AlertCircle className="h-3 w-3 text-bearish" />
+          ) : (
+            <Check className="h-3 w-3 text-bullish" />
+          )
+        }
+      />
       <span>{describe(call)}</span>
     </>
   );
@@ -45,8 +50,8 @@ export function ToolCallChip({ call }: { call: ToolCall }) {
     return (
       <span
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full border border-border bg-background/60 px-2.5 py-1 text-xs font-medium text-muted-foreground",
-          call.status === "running" && "animate-pulse border-accent/40 text-foreground",
+          "swap-in inline-flex items-center gap-1.5 rounded-full border border-border bg-background/60 px-2.5 py-1 text-xs font-medium text-muted-foreground transition-colors duration-300",
+          call.status === "running" && "border-accent/40 text-foreground",
         )}
       >
         {summary}
@@ -60,7 +65,7 @@ export function ToolCallChip({ call }: { call: ToolCall }) {
         {summary}
         <ChevronDown className="h-3 w-3 transition-transform group-open:rotate-180" aria-hidden />
       </summary>
-      <pre className="mt-2 max-h-56 overflow-auto rounded-lg border border-border bg-background/60 p-3 text-[11px] leading-snug text-muted-foreground">
+      <pre className="mask-drop mt-2 max-h-56 overflow-auto rounded-lg border border-border bg-background/60 p-3 text-[11px] leading-snug text-muted-foreground">
         {typeof call.result === "string" ? call.result : JSON.stringify(call.result, null, 2)}
       </pre>
     </details>

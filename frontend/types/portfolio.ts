@@ -49,6 +49,11 @@ export interface Portfolio {
 
 /** An order sized in shares or in money, never both. */
 export type TradeOrder = { ticker: string; side: TradeSide } & (
-  | { quantity: number; amount?: never }
-  | { amount: number; quantity?: never }
+  { quantity: number; amount?: never } | { amount: number; quantity?: never }
 );
+
+export interface PortfolioHistory {
+  starting_cash: number;
+  /** Starting cash at the first fill, each close since, then now. Empty before any trade. */
+  points: { at: string; equity: number }[];
+}

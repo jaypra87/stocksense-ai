@@ -1,127 +1,67 @@
 "use client";
 
-import { MessageSquare, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { BackToDashboard } from "@/components/shared/BackToDashboard";
 import { ChatSurface } from "@/components/stockman/ChatSurface";
-import { StockmanMark } from "@/components/stockman/StockmanMark";
-import { Button } from "@/components/ui/Button";
-import { Card, CardTitle } from "@/components/ui/Card";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { useToast } from "@/components/ui/Toast";
+import { ConversationList } from "@/components/stockman/ConversationList";
 import { fmtCompact } from "@/lib/format";
-import {
-  useConversationMutations,
-  useConversations,
-  useStockmanStatus,
-} from "@/lib/hooks/useStockman";
-import { cn } from "@/lib/utils";
+import { useStockmanStatus } from "@/lib/hooks/useStockman";
 
+// A messaging app in one screen: chats on the left, the open one beside them.
 export default function StockmanPage() {
-  const status = useStockmanStatus();
-  const conversations = useConversations();
-  const { remove } = useConversationMutations();
-  const { toast } = useToast();
   const [current, setCurrent] = useState<string | null>(null);
+  // Counts the chats opened by hand. Each gets a fresh ChatSurface, while a new
+  // chat that only just received its id keeps the one it is in.
+  const [opened, setOpened] = useState(0);
 
-  function onDelete(id: string) {
-    remove.mutate(id, {
-      onSuccess: () => {
-        if (current === id) setCurrent(null);
-      },
-      onError: () => toast("Couldn't delete the conversation", "error"),
-    });
+  function open(id: string | null) {
+    setCurrent(id);
+    setOpened((n) => n + 1);
   }
 
-  const budget = status.data?.budget;
-  const usedPct =
-    budget && budget.limit > 0 ? Math.min(100, (budget.used / budget.limit) * 100) : 0;
+  return (
+    // The height left under the header, less the page's own padding.
+    <div className="flex h-[calc(100dvh-7rem)] min-h-[30rem] flex-col gap-4 lg:flex-row lg:gap-0">
+      <aside className="flex shrink-0 flex-col gap-4 lg:w-64 lg:border-r lg:border-border lg:pr-5">
+        <BackToDashboard className="hidden lg:inline-flex" />
+        <ConversationList current={current} onSelect={open} />
+        <Budget />
+      </aside>
+      <div key={opened} className="blur-in min-h-0 min-w-0 flex-1 lg:pl-2">
+        <ChatSurface
+          page
+          conversationId={current}
+          onCreated={setCurrent}
+          autoFocus={opened > 0 && current === null}
+          className="h-full"
+        />
+      </div>
+    </div>
+  );
+}
+
+function Budget() {
+  const budget = useStockmanStatus().data?.budget;
+  if (!budget || budget.limit <= 0) return null;
+  const left = Math.max(0, 100 - (budget.used / budget.limit) * 100);
 
   return (
-    <div className="space-y-6">
-      <BackToDashboard />
-      <div className="animate-fade-up flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <StockmanMark size="md" />
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Stock-man</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              An analyst that answers with this app&apos;s own data and shows its work.
-            </p>
-          </div>
-        </div>
-        {budget && (
-          <div className="w-44 text-xs text-muted-foreground">
-            <div className="flex justify-between">
-              <span>Today&apos;s budget</span>
-              <span className="tabular-nums">
-                {fmtCompact(budget.used)} / {fmtCompact(budget.limit)} tokens
-              </span>
-            </div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-accent" style={{ width: `${usedPct}%` }} />
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
-        <Card className="flex flex-col gap-3 p-4">
-          <div className="flex items-center justify-between">
-            <CardTitle>Conversations</CardTitle>
-            <Button size="sm" variant="secondary" onClick={() => setCurrent(null)}>
-              <Plus className="h-3.5 w-3.5" aria-hidden /> New
-            </Button>
-          </div>
-          {conversations.isLoading ? (
-            <div className="space-y-2">
-              <Skeleton className="h-9 w-full" />
-              <Skeleton className="h-9 w-full" />
-            </div>
-          ) : !conversations.data || conversations.data.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Nothing yet. Ask something and it will show up here.
-            </p>
-          ) : (
-            <ul className="max-h-[60vh] space-y-1 overflow-y-auto">
-              {conversations.data.map((c, i) => (
-                <li
-                  key={c.id}
-                  className="animate-fade-up flex items-center gap-1"
-                  style={{ animationDelay: `${i * 30}ms` }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setCurrent(c.id)}
-                    aria-current={current === c.id ? "true" : undefined}
-                    className={cn(
-                      "flex min-w-0 flex-1 items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors",
-                      current === c.id
-                        ? "bg-muted text-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                    <span className="truncate">{c.title}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(c.id)}
-                    aria-label={`Delete “${c.title}”`}
-                    className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-bearish"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card className="flex h-[calc(100vh-15rem)] min-h-[480px] flex-col p-0">
-          <ChatSurface conversationId={current} onCreated={setCurrent} className="h-full" />
-        </Card>
+    <div
+      className="hidden text-xs text-muted-foreground lg:block"
+      title={`${fmtCompact(budget.used)} of ${fmtCompact(budget.limit)} tokens used`}
+    >
+      <p className="flex justify-between">
+        Today&apos;s budget
+        <span className="font-semibold tabular-nums text-foreground">
+          {left > 0 && left < 1 ? "<1" : Math.floor(left)}% left
+        </span>
+      </p>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <div
+          className="h-full rounded-full bg-accent transition-[width] duration-700"
+          style={{ width: `${left}%` }}
+        />
       </div>
     </div>
   );

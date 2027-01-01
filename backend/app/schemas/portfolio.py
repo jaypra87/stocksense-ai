@@ -54,6 +54,16 @@ class PositionOut(BaseModel):
     weight: float  # share of total equity, 0-100
 
 
+class EquityPoint(BaseModel):
+    at: str
+    equity: float
+
+
+class PortfolioHistoryOut(BaseModel):
+    starting_cash: float
+    points: list[EquityPoint]  # empty until the first trade
+
+
 class PortfolioOut(BaseModel):
     cash: float
     starting_cash: float

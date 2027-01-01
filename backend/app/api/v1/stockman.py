@@ -57,7 +57,7 @@ router = APIRouter(prefix="/stockman", tags=["stockman"], dependencies=[Depends(
 
 DISCLAIMER = (
     "Stock-man is an educational assistant. Its answers come from this app's "
-    "models and data, which are often wrong. Not financial advice."
+    "models and data and are probabilistic. Not financial advice."
 )
 
 OFFLINE = "Stock-man is offline: no model API key is configured on the server."

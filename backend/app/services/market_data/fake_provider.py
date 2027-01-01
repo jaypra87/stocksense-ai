@@ -10,6 +10,7 @@ from functools import lru_cache
 
 from app.services.market_data.base import (
     CandleDTO,
+    FundamentalsDTO,
     InvalidTickerError,
     MarketDataProvider,
     MetadataDTO,
@@ -185,6 +186,43 @@ class FakeProvider(MarketDataProvider):
             sector=sector,
             currency="USD",
             extra={"industry": sector, "synthetic": True},
+        )
+
+    def get_fundamentals(self, ticker: str) -> FundamentalsDTO:
+        t = ticker.upper()
+        sector = _KNOWN.get(t, (None, None, None))[2]
+        if sector == "ETF":
+            return FundamentalsDTO(ticker=t)
+        rng = random.Random(sum(ord(c) for c in t) + 13)
+        revenue = self.get_quote(t).market_cap / rng.uniform(2, 12)
+        income = revenue * rng.uniform(-0.05, 0.3)
+        assets = revenue * rng.uniform(1, 3)
+        return FundamentalsDTO(
+            ticker=t,
+            sector=sector,
+            statement_currency="USD",
+            fx_rate=1.0,
+            as_of="2026-09-30",
+            revenue=revenue,
+            gross_profit=revenue * rng.uniform(0.3, 0.7),
+            operating_income=income * 1.3,
+            ebit=income * 1.3,
+            ebitda=income * 1.3 + revenue * 0.06,
+            net_income=income,
+            interest_expense=revenue * 0.01,
+            free_cash_flow=income * rng.uniform(0.6, 1.2),
+            dividends_paid=max(0.0, income * rng.uniform(0, 0.5)),
+            common_equity=assets * rng.uniform(0.2, 0.6),
+            total_assets=assets,
+            total_debt=assets * rng.uniform(0.05, 0.4),
+            cash=assets * 0.1,
+            current_assets=assets * 0.4,
+            current_liabilities=assets * rng.uniform(0.15, 0.45),
+            inventory=assets * 0.05,
+            quarter_revenue=revenue / 4,
+            quarter_revenue_year_ago=revenue / 4 / rng.uniform(0.9, 1.3),
+            quarter_net_income=income / 4,
+            quarter_net_income_year_ago=income / 4 / rng.uniform(0.8, 1.4),
         )
 
     def get_news(self, ticker: str, limit: int = 10) -> list[NewsItemDTO]:

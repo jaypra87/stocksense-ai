@@ -7,10 +7,17 @@ from app.api.errors import provider_error
 from app.cache.redis_client import get_redis
 from app.db.session import get_db
 from app.schemas.indicator import IndicatorsOut
+from app.schemas.ratios import RatiosOut
 from app.schemas.risk import RiskOut
 from app.schemas.sentiment import SentimentOut
 from app.schemas.stock import HistoryOut, QuoteOut, SearchResultOut, StockOut
-from app.services import indicator_service, risk_service, sentiment_service, stock_service
+from app.services import (
+    indicator_service,
+    ratio_service,
+    risk_service,
+    sentiment_service,
+    stock_service,
+)
 from app.services.market_data.base import (
     InvalidTickerError,
     MarketDataProvider,
@@ -28,6 +35,7 @@ router = APIRouter(
     prefix="/stocks", tags=["stocks"], dependencies=[Depends(get_current_user)]
 )
 
+MAX_SPARKLINES = 24
 _VALID_RANGES = ["1d", "5d", "1m", "6m", "ytd", "1y", "5y"]
 
 
@@ -39,6 +47,18 @@ def search_stocks(
     provider: MarketDataProvider = Depends(get_provider),
 ) -> list[dict]:
     return stock_service.search(redis, provider, q, limit)
+
+
+@router.get("/sparklines", response_model=dict[str, list[float]])
+def get_sparklines(
+    symbols: str = Query(..., min_length=1, max_length=300, description="Comma-separated"),
+    redis: Redis = Depends(get_redis),
+    provider: MarketDataProvider = Depends(get_provider),
+) -> dict[str, list[float]]:
+    tickers = list(dict.fromkeys(s.strip().upper() for s in symbols.split(",") if s.strip()))
+    if len(tickers) > MAX_SPARKLINES:
+        raise HTTPException(status_code=422, detail=f"At most {MAX_SPARKLINES} symbols")
+    return stock_service.sparklines(redis, provider, tickers)
 
 
 @router.get("/{ticker}", response_model=StockOut)
@@ -123,6 +143,20 @@ def get_risk(
         )
     try:
         return risk_service.get_risk(db, redis, provider, ticker, range)
+    except InvalidTickerError:
+        raise HTTPException(status_code=404, detail=f"Unknown ticker: {ticker}") from None
+    except ProviderError as exc:
+        raise provider_error(exc) from exc
+
+
+@router.get("/{ticker}/ratios", response_model=RatiosOut)
+def get_ratios(
+    ticker: str,
+    redis: Redis = Depends(get_redis),
+    provider: MarketDataProvider = Depends(get_provider),
+) -> dict:
+    try:
+        return ratio_service.get_ratios(redis, provider, ticker)
     except InvalidTickerError:
         raise HTTPException(status_code=404, detail=f"Unknown ticker: {ticker}") from None
     except ProviderError as exc:

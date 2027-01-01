@@ -4,11 +4,28 @@ import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { Backdrop } from "@/components/ui/Backdrop";
+import { IconSwap } from "@/components/ui/IconSwap";
 import { Spinner } from "@/components/ui/Spinner";
 import { useSearch } from "@/lib/hooks/useStocks";
 import { cn } from "@/lib/utils";
 
-export function SearchBar() {
+// Ticker search with suggestions. Opens the chosen stock's page, unless
+// `onPick` takes the symbol instead (adding to a list, setting an alert).
+export function SearchBar({
+  onPick,
+  placeholder = "Search ticker or company (AAPL, NVDA, Tesla…)",
+  label = "Search stocks",
+  stage = false,
+  disabled,
+}: {
+  onPick?: (symbol: string) => void;
+  placeholder?: string;
+  label?: string;
+  /** Blur the page while results are open. For the header, which sits above it. */
+  stage?: boolean;
+  disabled?: boolean;
+} = {}) {
   const router = useRouter();
   const listboxId = useId();
   const [input, setInput] = useState("");
@@ -42,7 +59,8 @@ export function SearchBar() {
   function go(symbol: string) {
     setOpen(false);
     setInput("");
-    router.push(`/stocks/${encodeURIComponent(symbol)}`);
+    if (onPick) onPick(symbol);
+    else router.push(`/stocks/${encodeURIComponent(symbol)}`);
   }
 
   function onKeyDown(e: React.KeyboardEvent) {
@@ -63,9 +81,11 @@ export function SearchBar() {
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // Results still lag the typing by a moment; do not pick from stale ones.
+    const current = debounced === input.trim() ? results : undefined;
     const chosen =
-      (activeIndex >= 0 ? results?.[activeIndex]?.symbol : undefined) ??
-      results?.[0]?.symbol ??
+      (activeIndex >= 0 ? current?.[activeIndex]?.symbol : undefined) ??
+      current?.[0]?.symbol ??
       input.trim().toUpperCase();
     if (chosen) go(chosen);
   }
@@ -74,12 +94,19 @@ export function SearchBar() {
 
   return (
     <div ref={containerRef} className="relative w-full max-w-md">
+      {stage && <Backdrop show={expanded} />}
       <form onSubmit={onSubmit}>
         <div className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 shadow-sm transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-ring/40">
-          <Search className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+          <IconSwap
+            active={isFetching}
+            className="shrink-0 text-muted-foreground"
+            off={<Search className="h-4 w-4" />}
+            on={<Spinner />}
+          />
           <input
             role="combobox"
-            aria-label="Search stocks"
+            aria-label={label}
+            disabled={disabled}
             aria-expanded={expanded}
             aria-controls={listboxId}
             aria-activedescendant={activeIndex >= 0 ? `${listboxId}-${activeIndex}` : undefined}
@@ -91,10 +118,9 @@ export function SearchBar() {
             }}
             onFocus={() => setOpen(true)}
             onKeyDown={onKeyDown}
-            placeholder="Search ticker or company (AAPL, NVDA, Tesla…)"
+            placeholder={placeholder}
             className="w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground/70"
           />
-          {isFetching && <Spinner />}
         </div>
       </form>
 
@@ -103,7 +129,7 @@ export function SearchBar() {
           id={listboxId}
           role="listbox"
           aria-label="Search results"
-          className="absolute z-20 mt-1.5 w-full overflow-hidden rounded-lg border border-border bg-card shadow-lg"
+          className="mask-drop absolute z-20 mt-1.5 w-full overflow-hidden rounded-lg border border-border bg-card shadow-lg"
         >
           {results && results.length > 0 ? (
             results.map((r, i) => (

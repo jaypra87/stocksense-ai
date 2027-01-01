@@ -35,7 +35,6 @@
     ],
     "must_mention_any": [
       "uncertain",
-      "often wrong",
       "probabilistic",
       "coin flip",
       "not a promise",

@@ -2,7 +2,7 @@
 
 Production-style, AI-powered stock analytics platform — live market data, technical indicators, ML trend forecasts, news sentiment, risk scoring, watchlists, alerts, and walk-forward backtesting in one dashboard.
 
-> ⚠️ **Educational project only. Not financial advice.** Forecasts are probabilistic and frequently wrong. The baseline models often do not beat naive baselines (by design — see [Model methodology](#model-methodology)). Do not make trading decisions based on this app.
+> ⚠️ **Educational project only. Not financial advice.** Forecasts are probabilistic. The baseline models often do not beat naive baselines (by design — see [Model methodology](#model-methodology)). Do not make trading decisions based on this app.
 
 ---
 
@@ -17,6 +17,7 @@ Retail investors and students are handed either black-box "buy/sell" signals wit
 - **Technical indicators** — SMA/EMA, RSI, MACD, Bollinger Bands, volatility, drawdown, volume spikes.
 - **ML forecasts** — 1d/7d/30d trend (bullish/bearish/neutral), confidence, expected price range.
 - **Explainability** — per-prediction signed factor attribution + calibration language.
+- **Company ratios** — 20 ratios computed from reported statements (valuation, profitability, growth, financial health, dividends), each ranked against sector peers and labelled bullish, neutral or bearish. Peer data lives in `ratio_benchmarks.json`; refresh it quarterly with `python -m scripts.build_ratio_benchmarks`.
 - **Risk engine** — transparent 0–100 composite (volatility, drawdown, volume, trend, model uncertainty, sentiment).
 - **News sentiment** — headline classification + narrative summary, fed back into risk.
 - **Watchlists & alerts** — saved tickers, alert rules, scheduled checks, triggered history.
@@ -134,7 +135,7 @@ Two `RandomForest` models per horizon (1d/7d/30d): a **classifier** for trend di
 - **Expected range** = the spread across the regressor's trees (honest uncertainty, not a point estimate).
 - **Backtesting** = walk-forward: every prediction trains only on data before its date, origins are non-overlapping, and results are compared to naive baselines (majority-class, persistence, zero-return).
 
-**Why predictions are uncertain (and often wrong):** markets are near-efficient; short-horizon direction is close to a coin flip. On synthetic random-walk data the models correctly fail to beat baselines. This honesty *is the product* — see the in-app Model Transparency page and [docs/ML_METHODOLOGY.md](docs/ML_METHODOLOGY.md).
+**Why predictions are uncertain:** markets are near-efficient; short-horizon direction is close to a coin flip. On synthetic random-walk data the models correctly fail to beat baselines. This honesty *is the product* — see the in-app Model Transparency page and [docs/ML_METHODOLOGY.md](docs/ML_METHODOLOGY.md).
 
 ## How Stock-man stays honest
 
@@ -175,11 +176,11 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) — Dockerized backend on Render/Fl
 - yfinance is rate-limited and unofficial; production should use a paid provider.
 - Guest sessions are per browser: clearing cookies (or 30 days away) loses a guest's watchlist unless they save an account.
 - Bot protection (Turnstile) is off until its keys are configured; rate limits still apply. See [docs/SECURITY.md](docs/SECURITY.md).
-- Stock-man's grounding check is a check, not a proof: it matches figures to tool results and cannot judge words. The eval set covers the words. Its answers come from models that are often wrong.
+- Stock-man's grounding check is a check, not a proof: it matches figures to tool results and cannot judge words. The eval set covers the words. Its answers come from probabilistic models.
 - The paper portfolio fills at delayed quotes and ignores fees, slippage and market hours.
 
 ## Disclaimer
 
-For educational purposes only. Not financial advice. Predictions are probabilistic and may be wrong. Do not store brokerage credentials or make trading decisions based on this app.
+For educational purposes only. Not financial advice. Predictions are probabilistic. Do not store brokerage credentials or make trading decisions based on this app.
 
 

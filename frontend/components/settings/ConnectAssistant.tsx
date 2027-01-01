@@ -1,12 +1,13 @@
 "use client";
 
-import { Check, Copy, KeyRound, Plug } from "lucide-react";
+import { Check, Copy, KeyRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { Card, CardTitle } from "@/components/ui/Card";
+import { IconSwap } from "@/components/ui/IconSwap";
 import { useToast } from "@/components/ui/Toast";
 import { mcpTokenApi } from "@/lib/api/auth";
+import { pulse } from "@/lib/motion";
 import type { McpToken } from "@/types/auth";
 
 // Lets another assistant use Stock-man's tools over MCP. The token is a
@@ -36,39 +37,26 @@ export function ConnectAssistant() {
     }
   }
 
+  if (!token) {
+    return (
+      <Button variant="secondary" onClick={() => void mint()} loading={busy}>
+        {!busy && <KeyRound className="h-4 w-4" aria-hidden />} Create a connector token
+      </Button>
+    );
+  }
   return (
-    <Card className="space-y-3">
-      <CardTitle className="flex items-center gap-2">
-        <Plug className="h-4 w-4 text-accent" aria-hidden /> Connect an AI assistant
-      </CardTitle>
-      <p className="text-sm text-muted-foreground">
-        Claude Desktop, Claude Code or any MCP client can use the same tools Stock-man uses: quotes,
-        forecasts, risk, sentiment, indicators, backtests and your paper portfolio. They can draft a
-        paper trade but never place one.
+    <div className="mask-drop space-y-4">
+      <p className="text-sm">
+        Copy your token now. <span className="font-semibold">It is only shown once.</span>
       </p>
-
-      {token ? (
-        <div className="space-y-3">
-          <Field label="Server URL" value={url} onCopy={() => toast("URL copied")} />
-          <Field
-            label="Bearer token"
-            value={token.token}
-            secret
-            onCopy={() => toast("Token copied")}
-          />
-          <Field label="Claude Code" value={command} mono onCopy={() => toast("Command copied")} />
-          <p className="text-xs text-muted-foreground">
-            This token is shown once. It expires on{" "}
-            {new Date(token.expires_at).toLocaleDateString()}, appears in your session list, and
-            &ldquo;Sign out everywhere&rdquo; revokes it.
-          </p>
-        </div>
-      ) : (
-        <Button variant="secondary" size="sm" onClick={() => void mint()} loading={busy}>
-          <KeyRound className="h-4 w-4" aria-hidden /> Create a connector token
-        </Button>
-      )}
-    </Card>
+      <Field label="Server URL" value={url} onCopy={() => toast("URL copied")} />
+      <Field label="Bearer token" value={token.token} secret onCopy={() => toast("Token copied")} />
+      <Field label="Claude Code" value={command} mono onCopy={() => toast("Command copied")} />
+      <p className="text-xs text-muted-foreground">
+        It works until {new Date(token.expires_at).toLocaleDateString()}, or until you sign out
+        everywhere.
+      </p>
+    </div>
   );
 }
 
@@ -87,10 +75,11 @@ function Field({
 }) {
   const [copied, setCopied] = useState(false);
 
-  async function copy() {
+  async function copy(button: HTMLElement) {
     try {
       await navigator.clipboard.writeText(value);
       setCopied(true);
+      pulse(button, "bullish");
       onCopy();
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -101,7 +90,7 @@ function Field({
   return (
     <div>
       <div className="mb-1 text-xs font-medium text-muted-foreground">{label}</div>
-      <div className="flex items-center gap-2 rounded-lg border border-border bg-background/50 px-3 py-2">
+      <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-2.5">
         <code
           className={`min-w-0 flex-1 truncate text-xs ${mono || secret ? "font-mono" : ""}`}
           title={secret ? undefined : value}
@@ -110,15 +99,15 @@ function Field({
         </code>
         <button
           type="button"
-          onClick={() => void copy()}
+          onClick={(e) => void copy(e.currentTarget)}
           aria-label={`Copy ${label.toLowerCase()}`}
           className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          {copied ? (
-            <Check className="h-4 w-4 text-bullish" aria-hidden />
-          ) : (
-            <Copy className="h-4 w-4" aria-hidden />
-          )}
+          <IconSwap
+            active={copied}
+            off={<Copy className="h-4 w-4" />}
+            on={<Check className="h-4 w-4 text-bullish" />}
+          />
         </button>
       </div>
     </div>

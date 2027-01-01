@@ -85,7 +85,7 @@ TOOL_DEFINITIONS: list[dict] = [
         "name": "get_forecast",
         "description": "The app's ML trend forecast for a ticker over 1d, 7d or 30d: "
         "direction, confidence, expected price range, the factors behind it and the "
-        "risk score. Probabilistic and frequently wrong; say so.",
+        "risk score. Probabilistic, so present it as a likelihood.",
         "input_schema": _ticker(_HORIZON),
         "strict": True,
     },

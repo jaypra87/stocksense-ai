@@ -157,7 +157,14 @@ export function useChat(conversationId: string | null, onCreated?: (id: string) 
     [busy, conversationId, onCreated, qc],
   );
 
-  return { turns, send, busy, loading: stored.isLoading && conversationId != null };
+  // Only while there is nothing to show: a thread that has just been created is
+  // also being fetched, but its first question is already on screen.
+  const loading =
+    conversationId != null &&
+    turns.length === 0 &&
+    (stored.isLoading || (stored.data?.messages.length ?? 0) > 0);
+
+  return { turns, send, busy, loading };
 }
 
 function apply(turn: ChatTurn, event: StreamEvent): ChatTurn {

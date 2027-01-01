@@ -69,7 +69,10 @@ export function ForecastPreview() {
             <span className="tabular-nums">{confidencePct}%</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
-            <div className="h-full rounded-full bg-bullish" style={{ width: `${confidencePct}%` }} />
+            <div
+              className="grow-bar h-full rounded-full bg-bullish"
+              style={{ width: `${confidencePct}%` }}
+            />
           </div>
         </div>
       </div>

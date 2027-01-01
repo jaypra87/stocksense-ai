@@ -164,3 +164,37 @@ def test_search_uses_the_offline_index_when_upstream_is_blocked(
 
     results = YFinanceProvider().search("google", limit=5)
     assert "GOOGL" in [r.symbol for r in results]
+
+
+def test_news_falls_back_to_search_when_the_feed_is_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    import yfinance as yf
+
+    class Ticker:
+        def __init__(self, symbol: str) -> None: ...
+
+        @property
+        def news(self) -> list[dict]:
+            raise RuntimeError("feed is down")
+
+    class Search:
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            self.news = [
+                {
+                    "title": "Chips rally",
+                    "publisher": "Wire",
+                    "link": "https://example.com/a",
+                    "providerPublishTime": 1_798_761_901,
+                    "relatedTickers": ["AMD", "NVDA"],
+                },
+                {"title": "About someone else", "relatedTickers": ["KO"]},
+            ]
+
+    monkeypatch.setattr(yf, "Ticker", Ticker)
+    monkeypatch.setattr(yf, "Search", Search)
+
+    items = YFinanceProvider().get_news("NVDA")
+
+    assert [i.title for i in items] == ["Chips rally"]
+    assert items[0].publisher == "Wire"
+    assert items[0].url == "https://example.com/a"
+    assert items[0].published_at is not None

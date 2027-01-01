@@ -1,179 +1,250 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Bot, Database, Layers, ListChecks } from "lucide-react";
 
 import { BackToDashboard } from "@/components/shared/BackToDashboard";
-import { Badge } from "@/components/ui/Badge";
-import { Card, CardTitle } from "@/components/ui/Card";
+import { CountUp } from "@/components/shared/CountUp";
+import { MaskLine } from "@/components/shared/MaskLine";
+import { Reveal } from "@/components/shared/Reveal";
+import { SectionNav } from "@/components/shared/SectionNav";
+import { SplitSection } from "@/components/shared/SplitSection";
+import { Words } from "@/components/shared/Words";
+import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getModels } from "@/lib/api/models";
+import { cn } from "@/lib/utils";
+import type { ModelsInfo, ModelVersionInfo } from "@/types/models";
+
+const SECTIONS = [
+  { id: "method", label: "Method" },
+  { id: "models", label: "Models" },
+  { id: "data", label: "Data" },
+  { id: "features", label: "Features" },
+  { id: "stock-man", label: "Stock-man" },
+  { id: "limits", label: "Limits" },
+];
+
+const STOCKMAN_RULES = [
+  "Every number in an answer comes from a tool call over the data and models on this page. The tool chips under an answer open to the raw result.",
+  "A server-side check matches the figures in an answer back to those tool results, retries once, and flags anything it cannot trace.",
+  "Stock-man cannot place a trade. A trade idea is a draft you review in the same ticket you would use yourself, with practice money.",
+  "Answers come from these models and are probabilistic. Nothing Stock-man says is financial advice.",
+];
 
 export default function TransparencyPage() {
-  const { data, isLoading, isError } = useQuery({ queryKey: ["models"], queryFn: getModels });
-
-  if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-40 w-full" />
-        <Skeleton className="h-40 w-full" />
-      </div>
-    );
-  }
-
-  if (isError || !data) {
-    return (
-      <Card className="flex items-center gap-3 border-bearish/40" role="alert">
-        <AlertTriangle className="h-5 w-5 shrink-0 text-bearish" aria-hidden />
-        <div>
-          <p className="font-semibold">Couldn&apos;t load model information</p>
-          <p className="text-sm text-muted-foreground">
-            The backend may be waking up. Try refreshing in a moment.
-          </p>
-        </div>
-      </Card>
-    );
-  }
+  const { data, isLoading, refetch } = useQuery({ queryKey: ["models"], queryFn: getModels });
 
   return (
-    <div className="space-y-6">
-      <BackToDashboard />
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Model transparency</h1>
-        <p className="mt-1 text-muted-foreground">
-          How StockSense produces its forecasts, and where it falls short.
-        </p>
+    <div>
+      <div className="space-y-8 pb-12">
+        <BackToDashboard />
+        <Reveal group>
+          <h1 className="text-lg font-medium text-muted-foreground">
+            <Words text="Model transparency" />
+          </h1>
+          <p className="mt-1 text-4xl font-bold tracking-tight sm:text-6xl">
+            <MaskLine i={2}>How the forecasts work</MaskLine>
+          </p>
+          <p
+            className="reveal-item mt-3 max-w-xl text-muted-foreground"
+            style={{ "--i": 5 } as React.CSSProperties}
+          >
+            What StockSense learns from, how each model is tested, and where it falls short.
+          </p>
+        </Reveal>
       </div>
 
-      <Card className="space-y-2">
-        <CardTitle className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-accent" aria-hidden /> Methodology
-        </CardTitle>
-        <p className="text-sm leading-relaxed text-muted-foreground">{data.methodology}</p>
-      </Card>
+      {isLoading ? (
+        <div className="space-y-6">
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
+      ) : data ? (
+        <Report data={data} />
+      ) : (
+        <div role="alert" className="border-t border-border py-10">
+          <p className="text-lg font-semibold">Couldn&apos;t load the model details</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            The server may be waking up. Give it a moment.
+          </p>
+          <Button className="mt-4" onClick={() => void refetch()}>
+            Try again
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
 
-      <Card className="space-y-3">
-        <CardTitle className="flex items-center gap-2">
-          <Database className="h-4 w-4 text-accent" aria-hidden /> Data sources
-        </CardTitle>
-        <ul className="space-y-1.5 text-sm text-muted-foreground">
-          {data.data_sources.map((s, i) => (
-            <li key={i} className="flex gap-2">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
-              {s}
-            </li>
-          ))}
-        </ul>
-      </Card>
+function Report({ data }: { data: ModelsInfo }) {
+  const active = data.models
+    .filter((m) => m.is_active)
+    .sort((a, b) => parseInt(a.horizon) - parseInt(b.horizon));
+  const archived = data.models.filter((m) => !m.is_active);
 
-      <Card className="space-y-3">
-        <CardTitle>Trained models</CardTitle>
-        {data.models.length === 0 ? (
+  return (
+    <div>
+      <SectionNav label="On this page" sections={SECTIONS} />
+
+      <SplitSection id="method" large title="Method" note="From price history to a forecast.">
+        <p className="text-lg leading-relaxed">{data.methodology}</p>
+      </SplitSection>
+
+      <SplitSection
+        id="models"
+        large
+        title="Models"
+        note="How often each model called the direction right on data it had not seen, against always guessing the most common outcome."
+      >
+        {active.length === 0 ? (
           <p className="text-sm text-muted-foreground">No models trained yet.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <caption className="sr-only">
-                Trained model versions with accuracy vs baseline
-              </caption>
-              <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th scope="col" className="py-1.5 pr-4 font-semibold">
-                    Version
-                  </th>
-                  <th scope="col" className="py-1.5 pr-4 font-semibold">
-                    Horizon
-                  </th>
-                  <th scope="col" className="py-1.5 pr-4 font-semibold">
-                    Accuracy
-                  </th>
-                  <th scope="col" className="py-1.5 pr-4 font-semibold">
-                    Baseline
-                  </th>
-                  <th scope="col" className="py-1.5 pr-4 font-semibold">
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.models.map((m, i) => (
-                  <tr key={i} className="border-t border-border">
-                    <td className="py-2 pr-4 font-mono text-xs">{m.model_version}</td>
-                    <td className="py-2 pr-4">{m.horizon}</td>
-                    <td className="py-2 pr-4 tabular-nums">
-                      {m.metrics.classifier?.accuracy != null
-                        ? `${(m.metrics.classifier.accuracy * 100).toFixed(1)}%`
-                        : "n/a"}
-                    </td>
-                    <td className="py-2 pr-4 tabular-nums text-muted-foreground">
-                      {m.metrics.classifier?.baseline_accuracy != null
-                        ? `${(m.metrics.classifier.baseline_accuracy * 100).toFixed(1)}%`
-                        : "n/a"}
-                    </td>
-                    <td className="py-2 pr-4">
-                      {m.is_active ? (
-                        <Badge tone="bull">active</Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">archived</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="space-y-10">
+            {active.map((m) => (
+              <ActiveModel key={`${m.model_version}-${m.horizon}`} model={m} />
+            ))}
+          </ul>
         )}
-      </Card>
+        {archived.length > 0 && (
+          <details className="faq-item mt-10 border-t border-border pt-4 text-sm">
+            <summary className="cursor-pointer font-medium text-muted-foreground transition-colors hover:text-foreground">
+              {archived.length} earlier {archived.length === 1 ? "version" : "versions"}
+            </summary>
+            <ArchivedModels models={archived} />
+          </details>
+        )}
+      </SplitSection>
 
-      <Card className="space-y-3">
-        <CardTitle className="flex items-center gap-2">
-          <ListChecks className="h-4 w-4 text-accent" aria-hidden /> Features (
-          {data.features.length})
-        </CardTitle>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <SplitSection id="data" large title="Data" note="Where every number starts.">
+        <Lines items={data.data_sources} />
+      </SplitSection>
+
+      <SplitSection
+        id="features"
+        large
+        title="Features"
+        note={`The ${data.features.length} signals a model reads before it makes a forecast.`}
+      >
+        <dl className="grid gap-x-10 sm:grid-cols-2">
           {data.features.map((f) => (
-            <div key={f.name} className="text-sm">
-              <span className="font-mono text-xs text-accent">{f.name}</span>
-              <span className="ml-2 text-muted-foreground">{f.description}</span>
+            <div key={f.name} className="border-t border-border py-3">
+              <dt className="font-mono text-xs text-accent">{f.name}</dt>
+              <dd className="mt-1 text-sm">{f.description}</dd>
             </div>
           ))}
+        </dl>
+      </SplitSection>
+
+      <SplitSection
+        id="stock-man"
+        large
+        title="Stock-man"
+        note="What keeps the assistant to the facts."
+      >
+        <Lines items={STOCKMAN_RULES} />
+      </SplitSection>
+
+      <SplitSection id="limits" large title="Limits" note="What to keep in mind.">
+        <Lines items={data.limitations} />
+        <p className="mt-6 font-semibold">{data.disclaimer}</p>
+      </SplitSection>
+    </div>
+  );
+}
+
+function Lines({ items }: { items: string[] }) {
+  return (
+    <ul className="divide-y divide-border">
+      {items.map((item, i) => (
+        <li key={item} className="py-4 first:pt-0">
+          <Reveal delay={Math.min(i, 6) * 60}>{item}</Reveal>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const HORIZON_NAMES: Record<string, string> = {
+  "1d": "Next day",
+  "7d": "Next 7 days",
+  "30d": "Next 30 days",
+};
+
+const percent = (share: number | undefined) => (share == null ? null : share * 100);
+
+function ActiveModel({ model }: { model: ModelVersionInfo }) {
+  const accuracy = percent(model.metrics.classifier?.accuracy);
+  const baseline = percent(model.metrics.classifier?.baseline_accuracy);
+
+  return (
+    <li>
+      <Reveal className="grid items-center gap-x-10 gap-y-4 sm:grid-cols-[11rem_1fr]">
+        <div>
+          <h3 className="text-sm text-muted-foreground">
+            {HORIZON_NAMES[model.horizon] ?? model.horizon}
+          </h3>
+          <p className="text-5xl font-bold tabular-nums tracking-tight">
+            {accuracy == null ? "n/a" : <CountUp value={accuracy} digits={1} />}
+            {accuracy != null && <span className="text-2xl">%</span>}
+          </p>
         </div>
-      </Card>
+        <dl className="space-y-3">
+          <Bar label="Model" value={accuracy} bar="bg-accent" />
+          <Bar label="Baseline" value={baseline} bar="bg-muted-foreground/50" />
+        </dl>
+      </Reveal>
+    </li>
+  );
+}
 
-      <Card className="space-y-3">
-        <CardTitle className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-accent" aria-hidden /> Stock-man
-        </CardTitle>
-        <ul className="space-y-1.5 text-sm text-muted-foreground">
-          {[
-            "Every number in an answer comes from a tool call over the data and models on this page. The tool chips under an answer open to the raw result.",
-            "A server-side check matches the figures in an answer back to those tool results, retries once, and flags anything it cannot trace.",
-            "Stock-man cannot place a trade. A trade idea is a draft you review in the same ticket you would use yourself, with practice money.",
-            "Answers come from these models, which are often wrong. Nothing Stock-man says is financial advice.",
-          ].map((line) => (
-            <li key={line} className="flex gap-2">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden />
-              {line}
-            </li>
-          ))}
-        </ul>
-      </Card>
+function Bar({ label, value, bar }: { label: string; value: number | null; bar: string }) {
+  return (
+    <div className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-3 text-sm">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="order-last text-right font-semibold tabular-nums">
+        {value == null ? "n/a" : `${value.toFixed(1)}%`}
+      </dd>
+      <div className="h-3 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <div
+          className={cn("grow-bar h-full rounded-full", bar)}
+          style={{ width: `${value ?? 0}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
-      <Card className="space-y-3 border-warning/40">
-        <CardTitle className="flex items-center gap-2">
-          <AlertTriangle className="h-4 w-4 text-warning" aria-hidden /> Limitations
-        </CardTitle>
-        <ul className="space-y-1.5 text-sm text-muted-foreground">
-          {data.limitations.map((l, i) => (
-            <li key={i} className="flex gap-2">
-              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warning" aria-hidden />
-              {l}
-            </li>
+function ArchivedModels({ models }: { models: ModelVersionInfo[] }) {
+  const show = (share: number | undefined) => {
+    const value = percent(share);
+    return value == null ? "n/a" : `${value.toFixed(1)}%`;
+  };
+  return (
+    <div className="mt-3 overflow-x-auto">
+      <table className="w-full">
+        <caption className="sr-only">Earlier model versions with accuracy and baseline</caption>
+        <thead className="text-left text-muted-foreground">
+          <tr>
+            {["Version", "Horizon", "Accuracy", "Baseline"].map((h) => (
+              <th key={h} scope="col" className="py-2 pr-4 font-medium">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="tabular-nums">
+          {models.map((m) => (
+            <tr key={`${m.model_version}-${m.horizon}`} className="border-t border-border">
+              <td className="py-2.5 pr-4 font-mono text-xs">{m.model_version}</td>
+              <td className="py-2.5 pr-4">{m.horizon}</td>
+              <td className="py-2.5 pr-4">{show(m.metrics.classifier?.accuracy)}</td>
+              <td className="py-2.5 pr-4 text-muted-foreground">
+                {show(m.metrics.classifier?.baseline_accuracy)}
+              </td>
+            </tr>
           ))}
-        </ul>
-        <p className="border-t border-border pt-3 text-sm font-semibold">{data.disclaimer}</p>
-      </Card>
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -1,11 +1,13 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
 import { useEffect, useState } from "react";
 
+import { IconSwap } from "@/components/ui/IconSwap";
+import { useThemeWipe } from "@/lib/hooks/useThemeWipe";
+
 export function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
+  const { theme, wipeTo } = useThemeWipe();
   const [mounted, setMounted] = useState(false);
 
   // next-themes only knows the real theme after mount; avoid a hydration mismatch.
@@ -16,11 +18,15 @@ export function ThemeToggle() {
   return (
     <button
       type="button"
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={(e) => wipeTo(isDark ? "light" : "dark", e.currentTarget)}
       className="flex h-9 w-9 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       aria-label="Toggle theme"
     >
-      {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      <IconSwap
+        active={isDark}
+        off={<Moon className="h-4 w-4" />}
+        on={<Sun className="h-4 w-4" />}
+      />
     </button>
   );
 }
