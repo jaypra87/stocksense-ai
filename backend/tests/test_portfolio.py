@@ -229,6 +229,59 @@ def test_weights_add_up_across_positions(db, redis, user_id) -> None:
     assert invested + cash_weight == pytest.approx(100, abs=0.05)
 
 
+# --- value over time -------------------------------------------------------------
+
+
+def test_history_is_empty_until_the_first_trade(db, redis, user_id) -> None:
+    assert portfolio_service.history(db, redis, PROVIDER, user_id)["points"] == []
+
+
+def test_history_replays_the_ledger_against_each_close(db, redis, user_id) -> None:
+    from datetime import UTC, datetime, time, timedelta
+
+    from app.db.models.portfolio import Trade
+
+    closes = stock_service.daily_closes(redis, PROVIDER, "AAPL", "1mo")
+    today = datetime.now(UTC).date()
+    days = [row for row in closes if row[0] < today][-6:]
+
+    buy(db, redis, user_id, "AAPL", quantity=Decimal("10"))
+    sell(db, redis, user_id, "AAPL", quantity=Decimal("4"))
+    bought, sold = db.execute(select(Trade).order_by(Trade.executed_at)).scalars().all()
+    bought.executed_at = datetime.combine(days[0][0], time(15), tzinfo=UTC)
+    sold.executed_at = datetime.combine(days[3][0], time(15), tzinfo=UTC)
+    db.commit()
+
+    points = portfolio_service.history(db, redis, PROVIDER, user_id)["points"]
+
+    assert points[0]["equity"] == 100_000
+    spent = float(bought.price) * 10
+    regained = float(sold.price) * 4
+    expected = [100_000 - spent + 10 * close for _, close in days[:3]]
+    expected += [100_000 - spent + regained + 6 * close for _, close in days[3:]]
+    assert [p["equity"] for p in points[1:-1]] == pytest.approx(expected, abs=0.02)
+    live = portfolio_service.summary(db, redis, PROVIDER, user_id)["equity"]
+    assert points[-1]["equity"] == pytest.approx(live, abs=0.01)
+    assert datetime.fromisoformat(points[-1]["at"]) > datetime.now(UTC) - timedelta(minutes=1)
+
+
+def test_history_survives_a_dead_price_feed(db, redis, user_id) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from app.db.models.portfolio import Trade
+    from app.services.market_data.base import ProviderError
+
+    class Down(FakeProvider):
+        def get_candles(self, *args, **kwargs):
+            raise ProviderError("down")
+
+    buy(db, redis, user_id, "AAPL", quantity=Decimal("10"))
+    db.execute(select(Trade)).scalar_one().executed_at = datetime.now(UTC) - timedelta(days=9)
+    db.commit()
+    points = portfolio_service.history(db, InMemoryRedis(), Down(), user_id)["points"]
+    assert [p["equity"] for p in points] == [100_000, 100_000]
+
+
 # --- ownership ------------------------------------------------------------------
 
 

@@ -53,7 +53,7 @@ INSTRUCTIONS = (
     "StockSense AI is an educational stock analytics app. These tools return "
     "live quotes, the app's ML forecasts, risk scores, news sentiment, "
     "technical indicators, backtests and the user's paper portfolio. Forecasts "
-    "are probabilistic and often wrong. Nothing here is financial advice, and "
+    "are probabilistic. Nothing here is financial advice, and "
     "no tool can place a trade."
 )
 

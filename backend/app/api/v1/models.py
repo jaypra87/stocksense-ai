@@ -41,6 +41,8 @@ _DATA_SOURCES = [
     "Polygon or Finnhub can be swapped in.",
     "Technical indicators: computed from OHLCV candles (SMA, EMA, RSI, MACD, "
     "Bollinger Bands, volatility, drawdown, volume).",
+    "Company ratios: computed from reported financial statements and the live market "
+    "value, then ranked against the largest companies in the same sector.",
     "News sentiment: recent headlines classified with a finance-tuned lexicon.",
     "All data is cached and stored in PostgreSQL. Nothing comes from private "
     "brokerage accounts.",
@@ -67,7 +69,7 @@ _LIMITATIONS = [
     "This is an educational project, not investment advice.",
 ]
 
-_DISCLAIMER = "Educational analytics only. Not financial advice. Predictions may be wrong."
+_DISCLAIMER = "Educational analytics only. Not financial advice. Predictions are probabilistic."
 
 
 @router.get("", response_model=ModelsOut)

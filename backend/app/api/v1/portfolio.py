@@ -7,7 +7,7 @@ from app.api.errors import provider_error
 from app.cache.redis_client import get_redis
 from app.db.models.user import User
 from app.db.session import get_db
-from app.schemas.portfolio import PortfolioOut, TradeCreate, TradeOut
+from app.schemas.portfolio import PortfolioHistoryOut, PortfolioOut, TradeCreate, TradeOut
 from app.services import portfolio_service
 from app.services.market_data.base import InvalidTickerError, MarketDataProvider, ProviderError
 from app.services.market_data.registry import get_provider
@@ -24,6 +24,16 @@ def get_portfolio(
     provider: MarketDataProvider = Depends(get_provider),
 ) -> dict:
     return portfolio_service.summary(db, redis, provider, user.id)
+
+
+@router.get("/history", response_model=PortfolioHistoryOut)
+def get_portfolio_history(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    redis: Redis = Depends(get_redis),
+    provider: MarketDataProvider = Depends(get_provider),
+) -> dict:
+    return portfolio_service.history(db, redis, provider, user.id)
 
 
 @router.post("/trades", response_model=TradeOut, status_code=201)

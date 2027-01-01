@@ -6,7 +6,10 @@ and stay thin. This module is the one place that knows about cache + DB + provid
 all at once.
 """
 
+import logging
 import re
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
 from redis import Redis
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -14,9 +17,11 @@ from sqlalchemy.orm import Session
 
 from app.cache.cache import cached_json
 from app.cache.keys import (
+    TTL_CLOSES,
     TTL_METADATA,
     TTL_QUOTE,
     TTL_SEARCH,
+    closes_key,
     metadata_key,
     quote_key,
     search_key,
@@ -26,7 +31,10 @@ from app.db.models.stock import Stock
 from app.services.market_data.base import (
     InvalidTickerError,
     MarketDataProvider,
+    ProviderError,
 )
+
+logger = logging.getLogger(__name__)
 
 # Allows AAPL, BRK-B, VFV.TO — letters/digits with an optional exchange/class suffix.
 _TICKER_RE = re.compile(r"^[A-Z0-9]{1,10}([.\-][A-Z0-9]{1,6})?$")
@@ -163,6 +171,40 @@ def get_history(
             for c in candles
         ],
     }
+
+
+def daily_closes(
+    redis: Redis, provider: MarketDataProvider, raw_ticker: str, period: str
+) -> list[tuple[date, float]]:
+    """Daily closes, oldest first. Cached and never written to the database,
+    so small charts for many tickers stay cheap."""
+    ticker = normalize_ticker(raw_ticker)
+
+    def produce() -> list[list]:
+        candles = provider.get_candles(ticker, period, "1d")
+        ordered = sorted(candles, key=lambda c: c.timestamp)
+        return [[c.timestamp.date().isoformat(), c.close] for c in ordered]
+
+    rows = cached_json(redis, closes_key(ticker, period), TTL_CLOSES, produce)
+    return [(date.fromisoformat(day), close) for day, close in rows]
+
+
+def sparklines(
+    redis: Redis, provider: MarketDataProvider, tickers: list[str]
+) -> dict[str, list[float]]:
+    """A month of closes per ticker. One that cannot be fetched is left out:
+    a missing sparkline must not take the others down with it."""
+
+    def closes(ticker: str) -> list[float]:
+        try:
+            return [close for _, close in daily_closes(redis, provider, ticker, "1mo")]
+        except (InvalidTickerError, ProviderError) as exc:
+            logger.warning("no sparkline for %s: %s", ticker, exc)
+            return []
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        series = list(pool.map(closes, tickers))
+    return {t.upper(): s for t, s in zip(tickers, series, strict=True) if s}
 
 
 def ensure_stock(db: Session, raw_ticker: str) -> str:

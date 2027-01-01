@@ -66,6 +66,12 @@ def sentiment_score(
 
 
 def _store(db: Session, result: dict) -> None:
+    # No headlines means nothing to keep, and is all an unknown ticker gets.
+    if result["headline_count"] == 0:
+        return
+    # A stock's page asks for everything at once, so this can run before any
+    # other request has created the stock row the snapshot points to.
+    stock_service.ensure_stock(db, result["ticker"])
     db.add(
         SentimentSnapshot(
             ticker=result["ticker"],

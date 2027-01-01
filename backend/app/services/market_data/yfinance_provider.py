@@ -16,10 +16,13 @@ us freshness and a few extra fields, not the whole page.
 # method: it costs a third of a second on a laptop and far more on the free
 # tier's shared CPU, and no request that starts a session needs it.
 import logging
-from datetime import UTC, datetime
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime
 
 from app.services.market_data.base import (
     CandleDTO,
+    FundamentalsDTO,
     InvalidTickerError,
     MarketDataProvider,
     MetadataDTO,
@@ -31,6 +34,38 @@ from app.services.market_data.base import (
 from app.services.market_data.symbols import search_offline
 
 logger = logging.getLogger(__name__)
+
+# Statement lines by period. "trailing" is Yahoo's own trailing-twelve-month sum.
+_TRAILING = {
+    "OperatingRevenue": "revenue",
+    "GrossProfit": "gross_profit",
+    "OperatingIncome": "operating_income",
+    "EBIT": "ebit",
+    "NormalizedEBITDA": "ebitda",
+    "NetIncomeCommonStockholders": "net_income",
+    "InterestExpense": "interest_expense",
+    "FreeCashFlow": "free_cash_flow",
+    "CashDividendsPaid": "dividends_paid",
+}
+_BALANCE = {
+    "CommonStockEquity": "common_equity",
+    "PreferredStockEquity": "preferred_equity",
+    "MinorityInterest": "minority_interest",
+    "TotalAssets": "total_assets",
+    "TotalDebt": "total_debt",
+    "CashCashEquivalentsAndShortTermInvestments": "cash",
+    "CurrentAssets": "current_assets",
+    "CurrentLiabilities": "current_liabilities",
+    "Inventory": "inventory",
+}
+_QUARTERLY = {
+    "OperatingRevenue": "quarter_revenue",
+    "NetIncomeCommonStockholders": "quarter_net_income",
+}
+_STATEMENTS_URL = "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/"
+# Prices quoted in a hundredth of the currency: pence, agorot, cents.
+_MINOR_UNITS = {"GBp": "GBP", "GBX": "GBP", "ILA": "ILS", "ZAc": "ZAR"}
+_DAY = 86_400
 
 
 class YFinanceProvider(MarketDataProvider):
@@ -163,6 +198,97 @@ class YFinanceProvider(MarketDataProvider):
             },
         )
 
+    def get_fundamentals(self, ticker: str) -> FundamentalsDTO:
+        """Statements from the timeseries endpoint, which needs no crumb and so
+        answers cloud hosts too. Analyst estimates only exist behind the
+        authenticated profile endpoint; where that is refused they stay None."""
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            statements = pool.submit(self.statements, ticker)
+            profile = pool.submit(self._profile, ticker)
+            currency = pool.submit(self._quote_currency, ticker)
+            rows, info, quote_currency = statements.result(), profile.result(), currency.result()
+        return self.build_fundamentals(ticker, rows, info, quote_currency)
+
+    def build_fundamentals(
+        self, ticker: str, rows: list[dict], info: dict, quote_currency: str | None
+    ) -> FundamentalsDTO:
+        values = parse_statements(rows)
+        reported_in = values.get("statement_currency")
+        return FundamentalsDTO(
+            ticker=ticker,
+            sector=info.get("sector"),
+            fx_rate=self.fx_rate(reported_in, quote_currency),
+            forward_pe=_number(info.get("forwardPE")),
+            trailing_eps=_number(info.get("trailingEps")),
+            forward_eps=_number(info.get("forwardEps")),
+            **values,
+        )
+
+    def statements(self, ticker: str) -> list[dict]:
+        from urllib.parse import quote
+
+        from curl_cffi import requests  # ships with yfinance
+
+        types = (
+            [f"trailing{k}" for k in _TRAILING]
+            + [f"quarterly{k}" for k in (*_BALANCE, *_QUARTERLY)]
+        )
+        now = int(time.time())
+        try:
+            resp = requests.get(
+                _STATEMENTS_URL + quote(ticker),
+                params={
+                    "symbol": ticker,
+                    "type": ",".join(types),
+                    "period1": now - 730 * _DAY,
+                    "period2": now,
+                },
+                impersonate="chrome",
+                timeout=15,
+            )
+            resp.raise_for_status()
+            return resp.json()["timeseries"]["result"] or []
+        except Exception as exc:  # noqa: BLE001
+            raise ProviderError(f"statements fetch failed for {ticker}: {exc}") from exc
+
+    def _profile(self, ticker: str) -> dict:
+        import yfinance as yf
+
+        try:
+            info = yf.Ticker(ticker).info or {}
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("info failed for %s (%s); no forward estimates", ticker, exc)
+            info = {}
+        if not info.get("sector"):
+            try:
+                quotes = yf.Search(ticker, max_results=5).quotes
+                match = next((q for q in quotes if q.get("symbol") == ticker), {})
+                info = {**info, "sector": match.get("sector")}
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("sector lookup failed for %s: %s", ticker, exc)
+        return info
+
+    def _quote_currency(self, ticker: str) -> str | None:
+        import yfinance as yf
+
+        try:
+            return yf.Ticker(ticker).fast_info.currency
+        except Exception:  # noqa: BLE001
+            return None
+
+    def fx_rate(self, source: str | None, target: str | None) -> float | None:
+        if not source or not target:
+            return None
+        target = _MINOR_UNITS.get(target, target)
+        if source == target:
+            return 1.0
+        try:
+            candles = self.get_candles(f"{source}{target}=X", period="5d", interval="1d")
+        except ProviderError as exc:
+            logger.warning("no %s/%s rate: %s", source, target, exc)
+            return None
+        return candles[-1].close if candles else None
+
     # --- candle-derived fallbacks -------------------------------------------
     # These exist so a refused quote/profile endpoint degrades to "yesterday's
     # official close" instead of an error page. Anything the chart endpoint
@@ -223,8 +349,17 @@ class YFinanceProvider(MarketDataProvider):
         try:
             raw = yf.Ticker(ticker).news or []
         except Exception as exc:  # noqa: BLE001
-            logger.warning("yfinance news failed for %s: %s", ticker, exc)
-            return []
+            logger.warning("news feed failed for %s (%s); trying search", ticker, exc)
+            raw = []
+        if not raw:
+            # Search runs on a different endpoint and carries headlines too,
+            # some only loosely related, so keep those that name the ticker.
+            try:
+                found = yf.Search(ticker, max_results=1, news_count=limit * 2).news
+                raw = [n for n in found if ticker in (n.get("relatedTickers") or [])]
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("search news failed for %s: %s", ticker, exc)
+                return []
 
         items: list[NewsItemDTO] = []
         for entry in raw[:limit]:
@@ -238,15 +373,72 @@ class YFinanceProvider(MarketDataProvider):
             items.append(
                 NewsItemDTO(
                     title=title,
-                    publisher=provider.get("displayName")
-                    if isinstance(provider, dict)
-                    else c.get("publisher"),
+                    publisher=provider.get("displayName") or c.get("publisher"),
                     url=url,
                     published_at=_parse_news_time(c),
                     summary=c.get("summary"),
                 )
             )
         return items
+
+
+def parse_statements(rows: list[dict], today: date | None = None) -> dict:
+    """Pick the latest figures out of a timeseries response.
+
+    Figures older than about 15 months are ignored: a line the company has
+    stopped reporting must read as missing, not as current.
+    """
+    today = today or datetime.now(UTC).date()
+    series: dict[str, list[tuple[date, float, str | None]]] = {}
+    for row in rows:
+        name = (row.get("meta", {}).get("type") or [None])[0]
+        points = [
+            (date.fromisoformat(p["asOfDate"]), p["reportedValue"]["raw"], p.get("currencyCode"))
+            for p in row.get(name) or []
+            if p and _number((p.get("reportedValue") or {}).get("raw")) is not None
+        ]
+        if name and points:
+            series[name] = sorted(points)
+
+    out: dict = {}
+    dates: list[date] = []
+
+    def latest(name: str) -> tuple[date, float] | None:
+        points = series.get(name)
+        if not points or (today - points[-1][0]).days > 460:
+            return None
+        when, value, currency = points[-1]
+        dates.append(when)
+        out.setdefault("statement_currency", currency)
+        return when, float(value)
+
+    for prefix, fields in (("trailing", _TRAILING), ("quarterly", _BALANCE)):
+        for line, field in fields.items():
+            found = latest(prefix + line)
+            if found:
+                out[field] = found[1]
+    for line, field in _QUARTERLY.items():
+        found = latest("quarterly" + line)
+        if not found:
+            continue
+        out[field] = found[1]
+        for when, value, _ in series["quarterly" + line]:
+            if abs((found[0] - when).days - 365) <= 20:
+                out[f"{field}_year_ago"] = float(value)
+
+    # Cash flow statements show dividends as an outflow, interest varies in sign.
+    for field in ("dividends_paid", "interest_expense"):
+        if field in out:
+            out[field] = abs(out[field])
+    if dates:
+        out["as_of"] = max(dates).isoformat()
+    return out
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float) or _is_nan(value):
+        return None
+    return float(value)
 
 
 def _parse_news_time(content: dict) -> datetime | None:

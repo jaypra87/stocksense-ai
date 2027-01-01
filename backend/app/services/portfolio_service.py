@@ -8,7 +8,8 @@ a position exactly even when the client rounds the share count on its way in.
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from bisect import bisect_right
+from datetime import UTC, date, datetime, time
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 from redis import Redis
@@ -245,6 +246,77 @@ def list_trades(db: Session, user_id: uuid.UUID, limit: int = 50) -> list[dict]:
         .all()
     )
     return [_trade_dict(t) for t in rows]
+
+
+def history(db: Session, redis: Redis, provider: MarketDataProvider, user_id: uuid.UUID) -> dict:
+    """Account value over time, rebuilt by replaying the ledger against daily
+    closes: the starting cash at the first fill, each market close since, and
+    the live value now."""
+    portfolio = get_or_create(db, user_id)
+    trades = list(
+        db.execute(
+            select(Trade).where(Trade.portfolio_id == portfolio.id).order_by(Trade.executed_at)
+        ).scalars()
+    )
+    start = portfolio.starting_cash
+    if not trades:
+        return {"starting_cash": float(start), "points": []}
+
+    now = datetime.now(UTC)
+    opened = trades[0].executed_at
+    period = _period_covering((now - opened).days)
+    closes: dict[str, tuple[list[date], list[float]]] = {}
+    for ticker in {t.ticker for t in trades}:
+        try:
+            rows = stock_service.daily_closes(redis, provider, ticker, period)
+        except ProviderError as exc:
+            logger.warning("no closes for %s, holding it at its fill: %s", ticker, exc)
+            rows = []
+        closes[ticker] = ([d for d, _ in rows], [c for _, c in rows])
+
+    points = [(opened, start)]
+    cash = start
+    held: dict[str, Decimal] = {}
+    last_fill: dict[str, Decimal] = {}
+    pending = iter(trades)
+    upcoming = next(pending, None)
+    days = sorted({d for dates, _ in closes.values() for d in dates})
+    for day in days:
+        # US markets close at 20:00 or 21:00 UTC depending on the season.
+        close_at = datetime.combine(day, time(21), tzinfo=UTC)
+        if close_at <= opened or day >= now.date():
+            continue
+        while upcoming is not None and upcoming.executed_at <= close_at:
+            signed = upcoming.quantity if upcoming.side == "buy" else -upcoming.quantity
+            cash -= (signed * upcoming.price).quantize(_CENTS)
+            held[upcoming.ticker] = held.get(upcoming.ticker, Decimal(0)) + signed
+            last_fill[upcoming.ticker] = upcoming.price
+            upcoming = next(pending, None)
+        equity = cash
+        for ticker, quantity in held.items():
+            if not quantity:
+                continue
+            dates, prices = closes[ticker]
+            i = bisect_right(dates, day)
+            price = Decimal(str(prices[i - 1])) if i else last_fill[ticker]
+            equity += quantity * price
+        points.append((close_at, equity))
+
+    live = summary(db, redis, provider, user_id)["equity"]
+    return {
+        "starting_cash": float(start),
+        "points": [
+            *({"at": at.isoformat(), "equity": round(float(v), 2)} for at, v in points),
+            {"at": now.isoformat(), "equity": round(live, 2)},
+        ],
+    }
+
+
+def _period_covering(days: int) -> str:
+    for limit, period in ((25, "1mo"), (175, "6mo"), (360, "1y")):
+        if days <= limit:
+            return period
+    return "5y"
 
 
 def reset(db: Session, user_id: uuid.UUID) -> None:
