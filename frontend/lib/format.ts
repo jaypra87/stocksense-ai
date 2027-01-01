@@ -50,3 +50,8 @@ export function fmtPctValue(value: number | null | undefined, digits = 2): strin
   if (value == null) return DASH;
   return `${value.toFixed(digits)}%`;
 }
+
+// Share counts: up to four decimals, without trailing zeros.
+export function fmtShares(value: number): string {
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 4 }).format(value);
+}

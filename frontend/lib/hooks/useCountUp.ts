@@ -7,10 +7,11 @@ const DURATION_MS = 700;
 // Eases a number from its previous value to the new one, for headline
 // figures that would otherwise snap. Reduced-motion users get the value
 // immediately; subsequent updates (the 30s quote poll) ease from where they
-// were rather than from zero.
-export function useCountUp(target: number | undefined): number | undefined {
-  const [value, setValue] = useState(target);
-  const from = useRef(target ?? 0);
+// were rather than from zero. Pass `start` to also animate the first value,
+// for components that only mount once their data has loaded.
+export function useCountUp(target: number | undefined, start = target): number | undefined {
+  const [value, setValue] = useState(start);
+  const from = useRef(start ?? 0);
 
   useEffect(() => {
     if (target == null) return;
@@ -19,11 +20,11 @@ export function useCountUp(target: number | undefined): number | undefined {
       setValue(target);
       return;
     }
-    const start = performance.now();
+    const startedAt = performance.now();
     const base = from.current;
     let frame = 0;
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / DURATION_MS);
+      const t = Math.min(1, (now - startedAt) / DURATION_MS);
       const eased = 1 - Math.pow(1 - t, 3);
       setValue(base + (target - base) * eased);
       if (t < 1) frame = requestAnimationFrame(tick);

@@ -11,7 +11,7 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 
 // Labeled text input with accessible error wiring (aria-invalid + aria-describedby).
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { className, label, hideLabel = false, error, id, ...props },
+  { className, label, hideLabel = false, error, id, "aria-describedby": describedBy, ...props },
   ref,
 ) {
   const autoId = useId();
@@ -30,7 +30,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
         ref={ref}
         id={inputId}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={error ? errorId : describedBy}
         className={cn(
           "h-10 w-full rounded-lg border bg-card px-3 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-accent focus:ring-2 focus:ring-ring/40 disabled:opacity-50",
           error ? "border-bearish" : "border-border",

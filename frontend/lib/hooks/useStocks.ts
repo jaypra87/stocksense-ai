@@ -1,14 +1,16 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 
 import {
   createPrediction,
   getHistory,
   getIndicators,
   getQuote,
+  getRatios,
   getRisk,
   getSentiment,
+  getSparklines,
   getStock,
   searchStocks,
 } from "@/lib/api/stocks";
@@ -41,11 +43,61 @@ export function useQuote(ticker: string) {
   });
 }
 
+// One query per ticker, for pages that need a whole list side by side. Keys
+// match the single-ticker hooks, so both share one cache entry.
+export interface PerTicker<T> {
+  data?: T;
+  isLoading: boolean;
+  isError: boolean;
+}
+
+function usePerTicker<T>(
+  tickers: string[],
+  key: (ticker: string) => unknown[],
+  fetch: (ticker: string) => Promise<T>,
+  options: { refetchInterval?: number; staleTime?: number } = {},
+): Record<string, PerTicker<T>> {
+  const results = useQueries({
+    queries: tickers.map((t) => ({ queryKey: key(t), queryFn: () => fetch(t), ...options })),
+  });
+  return Object.fromEntries(
+    tickers.map((t, i) => {
+      const { data, isLoading, isError } = results[i];
+      return [t, { data: data as T | undefined, isLoading, isError }];
+    }),
+  );
+}
+
+export const useQuotes = (tickers: string[]) =>
+  usePerTicker(tickers, (t) => ["quote", t], getQuote, { refetchInterval: 30 * 1000 });
+
+export const useRisks = (tickers: string[]) => usePerTicker(tickers, (t) => ["risk", t], getRisk);
+
+export const useSentiments = (tickers: string[]) =>
+  usePerTicker(tickers, (t) => ["sentiment", t], getSentiment, { staleTime: 15 * 60 * 1000 });
+
+export const useHistories = (tickers: string[], range: Range) =>
+  usePerTicker(
+    tickers,
+    (t) => ["history", t, range],
+    (t) => getHistory(t, range),
+  );
+
 export function useHistory(ticker: string, range: Range) {
   return useQuery({
     queryKey: ["history", ticker, range],
     queryFn: () => getHistory(ticker, range),
     enabled: ticker.length > 0,
+  });
+}
+
+export function useSparklines(tickers: string[]) {
+  return useQuery({
+    queryKey: ["sparklines", ...tickers],
+    queryFn: () => getSparklines(tickers),
+    enabled: tickers.length > 0,
+    staleTime: 15 * 60 * 1000, // matches backend's 15min cache
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -62,6 +114,15 @@ export function useRisk(ticker: string) {
     queryKey: ["risk", ticker],
     queryFn: () => getRisk(ticker),
     enabled: ticker.length > 0,
+  });
+}
+
+export function useRatios(ticker: string) {
+  return useQuery({
+    queryKey: ["ratios", ticker],
+    queryFn: () => getRatios(ticker),
+    enabled: ticker.length > 0,
+    staleTime: 5 * 60 * 1000, // statements move quarterly; only price drifts
   });
 }
 

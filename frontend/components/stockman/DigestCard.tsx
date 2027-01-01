@@ -5,7 +5,6 @@ import { AlertCircle, RotateCcw } from "lucide-react";
 import { Reveal } from "@/components/shared/Reveal";
 import { Markdown } from "@/components/stockman/Markdown";
 import { StockmanMark } from "@/components/stockman/StockmanMark";
-import { Card, CardTitle } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { useDigest, useRefreshDigest } from "@/lib/hooks/useStockman";
 import { cn } from "@/lib/utils";
@@ -39,82 +38,91 @@ export function DigestCard() {
     });
   }
 
-  return (
-    <Reveal>
-      <Card className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle className="flex items-center gap-2">
-            <StockmanMark /> Today&apos;s digest
-            {data?.for_date && (
-              <span className="font-normal normal-case tracking-normal">
-                ·{" "}
-                {new Date(`${data.for_date}T12:00:00`).toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                })}
-              </span>
-            )}
-          </CardTitle>
-          {data && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={writing}
-              aria-label="Rewrite today's digest"
-              title="Rewrite with the latest numbers"
-              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-            >
-              <RotateCcw className={cn("h-4 w-4", writing && "animate-spin")} aria-hidden />
-            </button>
-          )}
-        </div>
+  const paragraphs = (data?.body ?? "").split(/\n\s*\n/).filter((p) => p.trim());
 
-        {writing ? (
-          <div className="space-y-2.5" aria-live="polite">
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1" aria-hidden>
-                <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
-                <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
-                <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
-              </span>
-              Stock-man is writing today&apos;s digest…
-            </p>
-            <div className="h-3 w-11/12 animate-pulse rounded bg-muted" />
-            <div className="h-3 w-full animate-pulse rounded bg-muted" />
-            <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
-          </div>
-        ) : data?.body ? (
-          <>
-            <div className="text-sm">
-              <Markdown text={data.body} />
+  return (
+    <section aria-labelledby="digest-heading" className="min-w-0 lg:col-span-7">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="digest-heading" className="flex items-center gap-2.5 text-lg font-semibold">
+          <StockmanMark /> Today&apos;s digest
+          {data?.for_date && (
+            <span className="text-sm font-normal text-muted-foreground">
+              {new Date(`${data.for_date}T12:00:00`).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+              })}
+            </span>
+          )}
+        </h2>
+        {data && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={writing}
+            aria-label="Rewrite today's digest"
+            title="Rewrite with the latest numbers"
+            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+          >
+            <RotateCcw className={cn("h-4 w-4", writing && "animate-spin")} aria-hidden />
+          </button>
+        )}
+      </div>
+
+      {writing ? (
+        <div className="mt-5 space-y-2.5" aria-live="polite">
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1" aria-hidden>
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+              <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted-foreground" />
+            </span>
+            Stock-man is writing today&apos;s digest…
+          </p>
+          <div className="h-3 w-11/12 animate-pulse rounded bg-muted" />
+          <div className="h-3 w-full animate-pulse rounded bg-muted" />
+          <div className="h-3 w-3/4 animate-pulse rounded bg-muted" />
+        </div>
+      ) : data && paragraphs.length > 0 ? (
+        <Reveal group key={data.generated_at} className="mt-5 space-y-4">
+          {/* The opening paragraph leads in larger type, the rest follows. */}
+          {paragraphs.map((text, i) => (
+            <div
+              key={i}
+              className={cn(
+                "reveal-item",
+                i === 0 ? "sm:text-lg" : "text-sm text-muted-foreground",
+              )}
+              style={{ "--i": i * 2 } as React.CSSProperties}
+            >
+              <Markdown text={text} />
             </div>
-            {data.sources.length > 0 && (
-              <ul className="flex flex-wrap gap-1.5" aria-label="Sources">
+          ))}
+          {unmatched.length > 0 && (
+            <p className="flex items-start gap-1.5 text-xs text-warning">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              {unmatched.length === 1 ? "One figure" : `${unmatched.length} figures`} here
+              couldn&apos;t be traced to a tool result: {unmatched.join(", ")}.
+            </p>
+          )}
+          {data.sources.length > 0 && (
+            <details className="faq-item text-xs text-muted-foreground">
+              <summary className="cursor-pointer font-medium transition-colors hover:text-foreground">
+                Based on {data.sources.length} {data.sources.length === 1 ? "source" : "sources"}
+              </summary>
+              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 {data.sources.map((s) => (
-                  <li
-                    key={sourceKey(s)}
-                    className="rounded-full border border-border bg-background/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-                  >
+                  <li key={sourceKey(s)}>
                     {TOOL_LABELS[s.tool] ?? s.tool}
-                    {s.ticker ? ` · ${s.ticker}` : ""}
+                    {s.ticker ? ` ${s.ticker}` : ""}
                   </li>
                 ))}
               </ul>
-            )}
-            {unmatched.length > 0 && (
-              <p className="flex items-start gap-1.5 text-xs text-warning">
-                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-                {unmatched.length === 1 ? "One figure" : `${unmatched.length} figures`} here
-                couldn&apos;t be traced to a tool result: {unmatched.join(", ")}.
-              </p>
-            )}
-            <p className="border-t border-border pt-3 text-xs text-muted-foreground">
-              {data.disclaimer}
-            </p>
-          </>
-        ) : null}
-      </Card>
-    </Reveal>
+            </details>
+          )}
+          <p className="text-xs text-muted-foreground">{data.disclaimer}</p>
+        </Reveal>
+      ) : null}
+    </section>
   );
 }
 

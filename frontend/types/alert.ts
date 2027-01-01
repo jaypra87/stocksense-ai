@@ -1,12 +1,5 @@
 export type AlertType = "price_above" | "price_below" | "pct_change_above" | "risk_above";
 
-export const ALERT_TYPE_LABELS: Record<AlertType, string> = {
-  price_above: "Price above",
-  price_below: "Price below",
-  pct_change_above: "Daily % move above",
-  risk_above: "Risk score above",
-};
-
 export interface Alert {
   id: string;
   ticker: string;

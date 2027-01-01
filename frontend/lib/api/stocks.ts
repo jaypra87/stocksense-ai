@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api/client";
 import type { Indicators } from "@/types/indicator";
 import type { Horizon, Prediction } from "@/types/prediction";
+import type { Ratios } from "@/types/ratios";
 import type { Risk } from "@/types/risk";
 import type { Sentiment } from "@/types/sentiment";
 import type { History, Quote, Range, SearchResult, Stock } from "@/types/stock";
@@ -41,4 +42,14 @@ export function getRisk(ticker: string): Promise<Risk> {
 
 export function getSentiment(ticker: string): Promise<Sentiment> {
   return apiFetch<Sentiment>(`/stocks/${encodeURIComponent(ticker)}/sentiment`);
+}
+
+export function getRatios(ticker: string): Promise<Ratios> {
+  return apiFetch<Ratios>(`/stocks/${encodeURIComponent(ticker)}/ratios`);
+}
+
+/** A month of daily closes per ticker; tickers without data are absent. */
+export function getSparklines(tickers: string[]): Promise<Record<string, number[]>> {
+  const params = new URLSearchParams({ symbols: tickers.join(",") });
+  return apiFetch<Record<string, number[]>>(`/stocks/sparklines?${params}`);
 }

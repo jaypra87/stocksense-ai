@@ -1,303 +1,427 @@
 "use client";
 
-import { ArrowDownRight, ArrowUpRight, X } from "lucide-react";
+import { ArrowRight, ArrowUpDown, X } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 
+import { pnlColor } from "@/components/charts/Change";
 import { TickerLogo } from "@/components/shared/TickerLogo";
+import { AmountInput } from "@/components/ui/AmountInput";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { HoldToConfirm } from "@/components/ui/HoldToConfirm";
+import { Modal, type ModalHandle } from "@/components/ui/Modal";
+import { RubberSlider } from "@/components/ui/RubberSlider";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api/client";
-import { fmtCurrency, fmtNumber, fmtPercent, isUp } from "@/lib/format";
+import { fmtCurrency, fmtPercent, fmtShares } from "@/lib/format";
 import { usePortfolio, usePortfolioMutations } from "@/lib/hooks/usePortfolio";
 import { useQuote } from "@/lib/hooks/useStocks";
+import { pulse } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import type { TradeOrder, TradeSide } from "@/types/portfolio";
+import type { Trade, TradeOrder, TradeSide } from "@/types/portfolio";
 
 const SIDES = ["buy", "sell"] as const;
 const SIDE_LABELS = { buy: "Buy", sell: "Sell" } as const;
-const MODES = ["shares", "dollars"] as const;
-const MODE_LABELS = { shares: "Shares", dollars: "Dollars" } as const;
+const PRESETS = [10, 25, 50, 100] as const;
 
-type Mode = (typeof MODES)[number];
+type Mode = "shares" | "dollars";
 
-// Matches the ledger's precision so a "max" sell closes the lot exactly.
+// The ledger's precision.
 const SHARE_DECIMALS = 6;
 
-export function TradeTicket({
-  ticker,
-  open,
-  onClose,
-  initialSide = "buy",
-  initialQuantity,
-}: {
+const floorTo = (value: number, decimals: number) => {
+  const unit = 10 ** decimals;
+  return Math.floor(value * unit + 1e-6) / unit;
+};
+
+interface TicketProps {
   ticker: string;
-  open: boolean;
   onClose: () => void;
   initialSide?: TradeSide;
   /** Pre-filled share count, for a draft handed over from Stock-man. */
   initialQuantity?: number;
-}) {
-  if (!open) return null;
-  return (
-    <Ticket
-      ticker={ticker}
-      onClose={onClose}
-      initialSide={initialSide}
-      initialQuantity={initialQuantity}
-    />
-  );
 }
 
-function Ticket({
-  ticker,
-  onClose,
-  initialSide,
-  initialQuantity,
-}: {
-  ticker: string;
-  onClose: () => void;
-  initialSide: TradeSide;
-  initialQuantity?: number;
-}) {
+export function TradeTicket({ open, ...props }: TicketProps & { open: boolean }) {
+  return open ? <Ticket {...props} /> : null;
+}
+
+// One big number in the middle, typed or dragged, with what it does to the
+// account underneath. A filled order turns into its own receipt.
+function Ticket({ ticker, onClose, initialSide = "buy", initialQuantity }: TicketProps) {
   const quote = useQuote(ticker);
   const portfolio = usePortfolio();
   const { trade } = usePortfolioMutations();
-  const { toast } = useToast();
   const titleId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const modal = useRef<ModalHandle>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const confirm = useRef<HTMLButtonElement>(null);
 
   const [side, setSide] = useState<TradeSide>(initialSide);
   const [mode, setMode] = useState<Mode>("shares");
   const [raw, setRaw] = useState(initialQuantity ? String(initialQuantity) : "");
+  // "Everything" is remembered as such, so rounding and a price that moves
+  // before the fill cannot leave a sliver behind or overshoot the cash.
+  const [everything, setEverything] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [placing, setPlacing] = useState(false);
+  const [filled, setFilled] = useState<Trade | null>(null);
 
-  // Escape closes, the page behind stays put, and focus goes back to the
-  // control that opened the ticket.
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    document.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    inputRef.current?.focus();
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-      opener?.focus();
-    };
-  }, [onClose]);
+  useEffect(() => input.current?.focus(), []);
 
   const price = quote.data?.price;
   const ccy = quote.data?.currency ?? "USD";
   const cash = portfolio.data?.cash ?? 0;
   const held = portfolio.data?.positions.find((p) => p.ticker === ticker)?.quantity ?? 0;
+  const buying = side === "buy";
 
   const entered = Number(raw);
   const valid = raw !== "" && Number.isFinite(entered) && entered > 0;
-  const shares = !valid || !price ? 0 : mode === "shares" ? entered : entered / price;
+  const shares =
+    !valid || !price
+      ? 0
+      : everything
+        ? buying
+          ? cash / price
+          : held
+        : mode === "shares"
+          ? entered
+          : entered / price;
   const total = shares * (price ?? 0);
-  const over = side === "buy" ? total > cash + 0.005 : shares > held + 1e-6;
+  const over = buying ? total > cash + 0.005 : shares > held + 1e-6;
+  const ready = valid && !over && !!price;
+  const limit = buying ? cash : held * (price ?? 0);
+  const percent = limit > 0 ? (total / limit) * 100 : 0;
 
-  function fillMax() {
-    if (!price) return;
-    if (side === "buy") {
-      setRaw(mode === "dollars" ? cash.toFixed(2) : (cash / price).toFixed(SHARE_DECIMALS));
-    } else {
-      setRaw(mode === "dollars" ? (held * price).toFixed(2) : held.toFixed(SHARE_DECIMALS));
-    }
+  function enter(text: string) {
+    setRaw(text);
+    setEverything(false);
     setError(null);
   }
 
+  function takePercent(p: number) {
+    if (!price) return;
+    setError(null);
+    setEverything(p === 100);
+    const money = (limit * p) / 100;
+    const amount =
+      mode === "dollars"
+        ? floorTo(money, p === 100 || limit < 1000 ? 2 : 0)
+        : p === 100 && !buying
+          ? held
+          : floorTo(money / price, p === 100 ? SHARE_DECIMALS : 4);
+    setRaw(amount > 0 ? String(amount) : "");
+  }
+
+  function switchMode() {
+    const next = mode === "shares" ? "dollars" : "shares";
+    if (valid && price) {
+      const amount = next === "dollars" ? floorTo(total, 2) : floorTo(shares, SHARE_DECIMALS);
+      setRaw(amount > 0 ? String(amount) : "");
+    }
+    setMode(next);
+    input.current?.focus();
+  }
+
+  function order(): TradeOrder {
+    if (everything) {
+      return buying ? { ticker, side, amount: floorTo(cash, 2) } : { ticker, side, quantity: held };
+    }
+    return mode === "shares"
+      ? { ticker, side, quantity: Number(entered.toFixed(SHARE_DECIMALS)) }
+      : { ticker, side, amount: entered };
+  }
+
+  // Enter in the amount moves on to the button; it does not place the order.
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!valid || over || !price) return;
-    const order: TradeOrder =
-      mode === "shares"
-        ? { ticker, side, quantity: Number(entered.toFixed(SHARE_DECIMALS)) }
-        : { ticker, side, amount: entered };
-    trade.mutate(order, {
-      onSuccess: (fill) => {
-        const verb = fill.side === "buy" ? "Bought" : "Sold";
-        toast(
-          `${verb} ${fmtNumber(fill.quantity, 4)} ${fill.ticker} at ${fmtCurrency(fill.price, ccy)}`,
-        );
-        onClose();
+    confirm.current?.focus();
+  }
+
+  function place() {
+    if (!ready || placing) return;
+    setPlacing(true);
+    trade.mutate(order(), {
+      onSuccess: setFilled,
+      onError: (err) => {
+        setPlacing(false);
+        setError(err instanceof ApiError ? err.message : "The order couldn't be placed.");
       },
-      onError: (err) =>
-        setError(err instanceof ApiError ? err.message : "The order couldn't be placed."),
     });
   }
 
-  const up = isUp(quote.data?.change);
+  const problem =
+    error ??
+    (over
+      ? buying
+        ? `That's more than the ${fmtCurrency(cash, ccy)} of cash you have.`
+        : `You hold ${fmtShares(held)} shares of ${ticker}.`
+      : null);
 
-  return createPortal(
-    <div className="fixed inset-0 z-40">
-      <div
-        className="animate-backdrop absolute inset-0 bg-background/60 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden
-      />
-      <form
-        onSubmit={submit}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="animate-slide-in absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l border-border bg-card shadow-xl"
-      >
-        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+  return (
+    <Modal ref={modal} onClose={onClose} labelledBy={titleId}>
+      {filled ? (
+        <Receipt
+          fill={filled}
+          currency={ccy}
+          titleId={titleId}
+          onDone={() => modal.current?.close()}
+        />
+      ) : (
+        <form onSubmit={submit} className="px-5 pb-5 pt-2 sm:px-6 sm:pt-5">
           <div className="flex items-center gap-3">
             <TickerLogo ticker={ticker} size="lg" />
-            <div>
-              <h2 id={titleId} className="text-lg font-bold leading-tight">
+            <div className="min-w-0 flex-1">
+              <h2 id={titleId} className="font-bold leading-tight">
                 Paper trade {ticker}
               </h2>
               {quote.isLoading ? (
                 <Skeleton className="mt-1 h-4 w-32" />
               ) : quote.data ? (
-                <p className="mt-0.5 flex items-center gap-1.5 text-sm tabular-nums">
-                  <span className="font-semibold">{fmtCurrency(quote.data.price, ccy)}</span>
-                  <span
-                    className={cn(
-                      "flex items-center text-xs font-medium",
-                      up ? "text-bullish" : "text-bearish",
-                    )}
-                  >
-                    {up ? (
-                      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-                    ) : (
-                      <ArrowDownRight className="h-3.5 w-3.5" aria-hidden />
-                    )}
-                    {fmtPercent(quote.data.change_percent)}
-                  </span>
+                <p className="mt-0.5 flex gap-1.5 text-sm tabular-nums">
+                  {fmtCurrency(quote.data.price, ccy)}
+                  {quote.data.change_percent != null && (
+                    <span className={pnlColor(quote.data.change_percent)}>
+                      {fmtPercent(quote.data.change_percent)}
+                    </span>
+                  )}
                 </p>
               ) : (
                 <p className="mt-0.5 text-sm text-bearish">Live price unavailable</p>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => modal.current?.close()}
+              aria-label="Close"
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <X className="h-4 w-4" aria-hidden />
-          </button>
-        </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="mt-6 flex justify-center">
             <SegmentedControl
               options={SIDES}
               value={side}
               onChange={(s) => {
                 setSide(s);
+                setRaw("");
+                setEverything(false);
                 setError(null);
               }}
               label="Order side"
               labels={SIDE_LABELS}
             />
-            <SegmentedControl
-              options={MODES}
-              value={mode}
-              onChange={(m) => {
-                setMode(m);
-                setRaw("");
-                setError(null);
-              }}
-              label="Order size"
-              labels={MODE_LABELS}
-            />
           </div>
 
-          <div className="relative">
-            <Input
-              ref={inputRef}
-              label={mode === "shares" ? "Shares" : `Amount (${ccy})`}
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min="0"
-              placeholder={mode === "shares" ? "0.00" : "1,000.00"}
+          <label
+            className={cn(
+              "mt-6 flex cursor-text items-baseline justify-center gap-0.5 font-bold tracking-tight transition-[color,font-size] duration-300",
+              raw.length > 8 ? "text-4xl" : "text-6xl",
+              problem && "text-bearish",
+            )}
+          >
+            <span className="sr-only">
+              {mode === "shares" ? "Number of shares" : `Amount in ${ccy}`}
+            </span>
+            {mode === "dollars" && (
+              <span aria-hidden className={cn(!raw && "text-muted-foreground/50")}>
+                {ccy === "USD" ? "$" : ccy}
+              </span>
+            )}
+            <AmountInput
+              ref={input}
               value={raw}
-              onChange={(e) => {
-                setRaw(e.target.value);
-                setError(null);
-              }}
-              error={error ?? undefined}
-              className="pr-14"
+              onValue={enter}
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={`${titleId}-note`}
             />
+          </label>
+
+          <div className="mt-2 flex justify-center">
             <button
               type="button"
-              onClick={fillMax}
+              onClick={switchMode}
               disabled={!price}
-              className="absolute right-2 top-[31px] rounded px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-accent transition-colors hover:bg-accent/10 disabled:opacity-50"
+              aria-label={mode === "shares" ? "Enter dollars instead" : "Enter shares instead"}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-medium tabular-nums text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              Max
+              <ArrowUpDown
+                className={cn(
+                  "h-3.5 w-3.5 transition-transform duration-500",
+                  mode === "dollars" && "rotate-180",
+                )}
+                aria-hidden
+              />
+              <span key={mode} className="blur-in">
+                {mode === "shares"
+                  ? `shares, ${fmtCurrency(total, ccy)}`
+                  : `${fmtShares(shares)} shares`}
+              </span>
             </button>
           </div>
 
-          <dl className="space-y-2 rounded-lg border border-border bg-background/50 p-3 text-sm">
-            <Row label="Fill price" value={fmtCurrency(price, ccy)} />
-            <Row
-              label={mode === "shares" ? "Estimated total" : "Shares"}
-              value={
-                mode === "shares"
-                  ? fmtCurrency(valid ? total : null, ccy)
-                  : fmtNumber(valid ? shares : null, 4)
+          <div className="mt-6">
+            <RubberSlider
+              value={percent}
+              onChange={takePercent}
+              disabled={!price || limit <= 0}
+              label={buying ? "Share of your cash" : "Share of your holding"}
+              valueText={`${Math.round(percent)}%`}
+            />
+            <div className="mt-2 grid grid-cols-4 gap-2">
+              {PRESETS.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  disabled={!price || limit <= 0}
+                  onClick={(e) => {
+                    takePercent(p);
+                    pulse(e.currentTarget);
+                  }}
+                  className="rounded-lg bg-muted py-1.5 text-xs font-semibold tabular-nums text-muted-foreground transition-colors hover:bg-accent/10 hover:text-accent disabled:pointer-events-none disabled:opacity-40"
+                >
+                  {p === 100 ? "Max" : `${p}%`}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <p
+            id={`${titleId}-note`}
+            role={problem ? "alert" : undefined}
+            className={cn(
+              "mt-4 min-h-5 text-center text-sm",
+              problem ? "text-bearish" : "text-muted-foreground",
+            )}
+          >
+            {problem ??
+              (!buying && portfolio.data && held === 0
+                ? `You don't hold any ${ticker} yet.`
+                : buying
+                  ? "Slide to choose how much of your cash to use."
+                  : "Slide to choose how much of your holding to sell.")}
+          </p>
+
+          <dl className="mt-4 divide-y divide-border border-y border-border text-sm">
+            <Shift
+              label="Cash"
+              from={fmtCurrency(cash, ccy)}
+              to={
+                valid && !over
+                  ? fmtCurrency(Math.max(0, buying ? cash - total : cash + total), ccy)
+                  : null
               }
             />
-            {side === "buy" ? (
-              <Row
-                label="Cash after"
-                value={fmtCurrency(valid ? cash - total : cash, ccy)}
-                tone={over ? "bad" : undefined}
-              />
-            ) : (
-              <Row
-                label="Holding after"
-                value={`${fmtNumber(valid ? Math.max(0, held - shares) : held, 4)} shares`}
-                tone={over ? "bad" : undefined}
-              />
-            )}
+            <Shift
+              label={`${ticker} shares`}
+              from={fmtShares(held)}
+              to={valid && !over ? fmtShares(buying ? held + shares : held - shares) : null}
+            />
           </dl>
 
-          {over && (
-            <p className="text-xs text-bearish" role="alert">
-              {side === "buy"
-                ? `That's more than the ${fmtCurrency(cash, ccy)} of cash available.`
-                : `You hold ${fmtNumber(held, 4)} shares of ${ticker}.`}
-            </p>
-          )}
-        </div>
-
-        <div className="space-y-3 border-t border-border px-5 py-4">
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={!valid || over || !price}
-            loading={trade.isPending}
-          >
-            {SIDE_LABELS[side]} {ticker}
-          </Button>
-          <p className="text-center text-xs text-muted-foreground">
+          <HoldToConfirm
+            key={side}
+            ref={confirm}
+            action={`${side} ${ticker}`}
+            onConfirm={place}
+            pending={placing}
+            disabled={!ready}
+            className="mt-5"
+          />
+          <p className="mt-3 text-center text-xs text-muted-foreground">
             Paper money only. Fills use delayed quotes and ignore fees and market hours.
           </p>
-        </div>
-      </form>
-    </div>,
-    document.body,
+        </form>
+      )}
+    </Modal>
   );
 }
 
-function Row({ label, value, tone }: { label: string; value: string; tone?: "bad" }) {
+// A figure now, and what the order would make it.
+function Shift({ label, from, to }: { label: string; from: string; to: string | null }) {
   return (
-    <div className="flex justify-between gap-3">
+    <div className="flex items-center justify-between gap-3 py-2.5">
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn("font-medium tabular-nums", tone === "bad" && "text-bearish")}>{value}</dd>
+      <dd className="flex items-center gap-2 font-medium tabular-nums">
+        <span className={cn("transition-colors duration-300", to && "text-muted-foreground")}>
+          {from}
+        </span>
+        {to && (
+          <span className="swap-in flex items-center gap-2">
+            <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-label="becomes" />
+            {to}
+          </span>
+        )}
+      </dd>
+    </div>
+  );
+}
+
+function Receipt({
+  fill,
+  currency,
+  titleId,
+  onDone,
+}: {
+  fill: Trade;
+  currency: string;
+  titleId: string;
+  onDone: () => void;
+}) {
+  const done = useRef<HTMLButtonElement>(null);
+  useEffect(() => done.current?.focus(), []);
+
+  return (
+    <div className="blur-in px-6 pb-6 pt-8 text-center sm:pt-12">
+      <div className="relative mx-auto h-20 w-20" aria-hidden>
+        <span className="confirm-ring absolute inset-0 rounded-full bg-bullish/40 opacity-0" />
+        <span
+          className="confirm-ring absolute inset-0 rounded-full bg-bullish/30 opacity-0"
+          style={{ animationDelay: "0.25s" }}
+        />
+        <svg viewBox="0 0 80 80" fill="none" className="relative h-full w-full">
+          <circle cx="40" cy="40" r="40" className="fill-bullish" />
+          <path
+            d="M25 41.5 35.5 52 56 30"
+            pathLength={1}
+            className="confirm-tick stroke-background"
+            strokeWidth="6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </div>
+      <div role="status">
+        <h2 id={titleId} className="mt-7 text-2xl font-bold tracking-tight">
+          {fill.side === "buy" ? "Bought" : "Sold"} {fmtShares(fill.quantity)} {fill.ticker}
+        </h2>
+        <p className="mt-1.5 text-sm tabular-nums text-muted-foreground">
+          {fmtCurrency(fill.total, currency)} in total, at {fmtCurrency(fill.price, currency)} a
+          share
+        </p>
+      </div>
+      <div className="mt-8 grid grid-cols-2 gap-3">
+        <Link
+          href="/portfolio"
+          onClick={onDone}
+          className="flex h-11 items-center justify-center rounded-xl border border-border text-sm font-semibold transition-colors hover:bg-card-hover"
+        >
+          View portfolio
+        </Link>
+        <Button
+          ref={done}
+          type="button"
+          className="h-11 rounded-xl"
+          onClick={onDone}
+          // Enter may still be down from holding to confirm.
+          onKeyDown={(e) => e.repeat && e.preventDefault()}
+        >
+          Done
+        </Button>
+      </div>
     </div>
   );
 }

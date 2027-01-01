@@ -19,7 +19,7 @@ export function Footer() {
           <Logo />
           <p className="text-sm text-muted-foreground">
             Stock analytics with the uncertainty shown. This is an educational project, and its
-            forecasts are probabilistic and often wrong. Not financial advice.
+            forecasts are probabilistic. Not financial advice.
           </p>
         </div>
         <nav aria-label="Footer">

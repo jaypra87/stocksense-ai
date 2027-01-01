@@ -1,63 +1,72 @@
 "use client";
 
-import { Badge } from "@/components/ui/Badge";
-import { Card, CardTitle } from "@/components/ui/Card";
+import { pnlColor } from "@/components/charts/Change";
+import { Reveal } from "@/components/shared/Reveal";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { fmtCurrency, fmtNumber, fmtSignedCurrency, isUp } from "@/lib/format";
+import { fmtCurrency, fmtShares, fmtSignedCurrency } from "@/lib/format";
 import { useTrades } from "@/lib/hooks/usePortfolio";
 import { cn } from "@/lib/utils";
 
+// Every fill, newest first, strung along a line.
 export function TradeHistory() {
   const trades = useTrades(50);
+  if (!trades.isLoading && !trades.data?.length) return null;
 
   return (
-    <Card className="space-y-3">
-      <CardTitle>Trade history</CardTitle>
-      {trades.isLoading ? (
-        <Skeleton className="h-16 w-full" />
-      ) : !trades.data || trades.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No fills yet.</p>
+    <section aria-labelledby="activity-heading">
+      <h2 id="activity-heading" className="text-lg font-semibold">
+        Activity
+      </h2>
+      {!trades.data ? (
+        <Skeleton className="mt-4 h-40 w-full" />
       ) : (
-        <ul className="divide-y divide-border">
-          {trades.data.map((t) => (
-            <li key={t.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-              <div className="flex items-center gap-2.5">
-                <Badge
-                  tone={t.side === "buy" ? "accent" : "neutral"}
-                  className="w-12 justify-center"
-                >
-                  {t.side === "buy" ? "Buy" : "Sell"}
-                </Badge>
-                <span>
-                  <span className="font-semibold">{t.ticker}</span>
-                  <span className="ml-2 tabular-nums text-muted-foreground">
-                    {fmtNumber(t.quantity, 4)} @ {fmtCurrency(t.price)}
-                  </span>
-                </span>
-              </div>
-              <div className="text-right tabular-nums">
-                <div className="font-medium">{fmtCurrency(t.total)}</div>
-                {t.realized_pnl != null ? (
-                  <div
-                    className={cn(
-                      "text-xs",
-                      isUp(t.realized_pnl) ? "text-bullish" : "text-bearish",
-                    )}
-                  >
-                    {fmtSignedCurrency(t.realized_pnl)} realized
-                  </div>
-                ) : (
-                  t.executed_at && (
-                    <div className="text-xs text-muted-foreground">
-                      {new Date(t.executed_at).toLocaleString()}
-                    </div>
-                  )
+        <ol className="relative mt-4 max-h-[36rem] space-y-5 overflow-y-auto pr-2">
+          {trades.data.map((t, i) => (
+            <Reveal
+              as="li"
+              key={t.id}
+              delay={Math.min(i, 8) * 50}
+              className="relative flex justify-between gap-4 pl-6 text-sm before:absolute before:-bottom-5 before:left-[5px] before:top-3 before:w-px before:bg-border last:before:hidden"
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute left-0 top-1.5 h-[11px] w-[11px] rounded-full border-2",
+                  t.side === "buy"
+                    ? "border-accent bg-accent"
+                    : "border-muted-foreground bg-background",
+                )}
+              />
+              <div className="min-w-0">
+                <p className="font-semibold">
+                  {t.side === "buy" ? "Bought" : "Sold"} {t.ticker}
+                </p>
+                <p className="text-xs tabular-nums text-muted-foreground">
+                  {fmtShares(t.quantity)} at {fmtCurrency(t.price)}
+                </p>
+                {t.executed_at && (
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(t.executed_at).toLocaleString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </p>
                 )}
               </div>
-            </li>
+              <div className="shrink-0 text-right tabular-nums">
+                <p className="font-medium">{fmtCurrency(t.total)}</p>
+                {t.realized_pnl != null && (
+                  <p className={cn("text-xs", pnlColor(t.realized_pnl))}>
+                    {fmtSignedCurrency(t.realized_pnl)}
+                  </p>
+                )}
+              </div>
+            </Reveal>
           ))}
-        </ul>
+        </ol>
       )}
-    </Card>
+    </section>
   );
 }

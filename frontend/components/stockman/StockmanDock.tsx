@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { ChatSurface } from "@/components/stockman/ChatSurface";
 import { StockmanMark } from "@/components/stockman/StockmanMark";
+import { Backdrop } from "@/components/ui/Backdrop";
 import { cn } from "@/lib/utils";
 
 const THREAD_KEY = "stockman:dock:conversation";
@@ -54,7 +55,7 @@ export function StockmanDock() {
         aria-label={open ? "Close Stock-man" : "Ask Stock-man"}
         aria-expanded={open}
         className={cn(
-          "fixed bottom-5 right-5 z-30 flex h-12 items-center gap-2 rounded-full border border-accent/30 bg-card py-2 pl-2 pr-4 text-sm font-semibold shadow-lg transition-[transform,box-shadow,border-color] hover:-translate-y-0.5 hover:border-accent/60 hover:shadow-xl active:scale-95",
+          "fixed bottom-5 right-5 z-[19] flex h-12 items-center gap-2 rounded-full border border-accent/30 bg-card py-2 pl-2 pr-4 text-sm font-semibold shadow-lg transition-[transform,box-shadow,border-color] hover:-translate-y-0.5 hover:border-accent/60 hover:shadow-xl active:scale-95",
           open &&
             "pointer-events-none scale-95 opacity-0 sm:pointer-events-auto sm:scale-100 sm:opacity-100",
         )}
@@ -63,6 +64,7 @@ export function StockmanDock() {
         <span className="hidden sm:inline">Ask Stock-man</span>
       </button>
 
+      <Backdrop show={open} onClick={() => setOpen(false)} className="z-[35]" />
       {open && (
         <section
           role="dialog"

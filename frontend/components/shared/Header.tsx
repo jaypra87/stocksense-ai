@@ -20,6 +20,8 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { Logo } from "@/components/shared/Logo";
 import { SearchBar } from "@/components/shared/SearchBar";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
+import { Backdrop } from "@/components/ui/Backdrop";
+import { IconSwap } from "@/components/ui/IconSwap";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -53,7 +55,7 @@ export function Header() {
         <Logo className="[&>span:last-child]:hidden sm:[&>span:last-child]:inline" />
 
         <div className="flex flex-1 justify-center">
-          <SearchBar />
+          <SearchBar stage />
         </div>
 
         <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
@@ -116,19 +118,20 @@ export function Header() {
           aria-controls="mobile-nav"
           className="flex h-9 w-9 items-center justify-center rounded-md border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
         >
-          {menuOpen ? (
-            <X className="h-4 w-4" aria-hidden />
-          ) : (
-            <Menu className="h-4 w-4" aria-hidden />
-          )}
+          <IconSwap
+            active={menuOpen}
+            off={<Menu className="h-4 w-4" />}
+            on={<X className="h-4 w-4" />}
+          />
         </button>
       </div>
 
+      <Backdrop show={menuOpen} onClick={() => setMenuOpen(false)} className="md:hidden" />
       {menuOpen && (
         <nav
           id="mobile-nav"
           aria-label="Primary"
-          className="border-t border-border px-4 py-3 md:hidden"
+          className="mask-drop border-t border-border px-4 py-3 md:hidden"
         >
           <ul className="space-y-1">
             {NAV.map(({ href, label, Icon }) => (
